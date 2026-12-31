@@ -50,8 +50,15 @@ class DefaultLauncherHelper @Inject constructor(
                 return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
             }
         }
-        return Intent(Settings.ACTION_HOME_SETTINGS).apply {
+        val homeIntent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return if (homeIntent.resolveActivity(context.packageManager) != null) {
+            homeIntent
+        } else {
+            Intent(Settings.ACTION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
     }
 }

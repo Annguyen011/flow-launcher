@@ -3,6 +3,8 @@ package com.flow.launcher
 import com.flow.launcher.core.common.QuickCalculator
 import com.flow.launcher.core.common.UniversalSearchProviders
 import com.flow.launcher.core.common.VietnameseTextUtils
+import com.flow.launcher.core.platform.OemCompatibilityHelper
+import com.flow.launcher.core.platform.OemFamily
 import com.flow.launcher.core.preferences.CustomThemeConfig
 import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.FocusProfileConfig
@@ -178,5 +180,15 @@ class V110StabilityAndFeatureTests {
         assertTrue(eff.showCalendarWidget)
         assertFalse(eff.showWeatherWidget)
         assertFalse(eff.showMusicWidget)
+    }
+
+    @Test
+    fun oemCompatibilityHelper_detectsOppoItelXiaomiSamsung() {
+        assertEquals(OemFamily.TRANSSION_ITEL, OemCompatibilityHelper.detectOemFamily("itel", "itel P55s"))
+        assertEquals(OemFamily.OPPO_REALME, OemCompatibilityHelper.detectOemFamily("OPPO", "CPH2083"))
+        assertEquals(OemFamily.OPPO_REALME, OemCompatibilityHelper.detectOemFamily("realme", "RMX"))
+        assertEquals(OemFamily.XIAOMI, OemCompatibilityHelper.detectOemFamily("Xiaomi", "Redmi"))
+        assertEquals(OemFamily.SAMSUNG, OemCompatibilityHelper.detectOemFamily("samsung", "SM-A155F"))
+        assertEquals(OemFamily.GENERIC, OemCompatibilityHelper.detectOemFamily("Google", "Pixel"))
     }
 }

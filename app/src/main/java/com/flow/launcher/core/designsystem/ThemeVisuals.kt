@@ -1,7 +1,21 @@
 package com.flow.launcher.core.designsystem
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,20 +88,61 @@ fun FlowThemePreset.wallpaperResId(): Int = when (this) {
     else -> R.drawable.wp_lucian_lab
 }
 
+private val wallpaperBitmapCache = object : LruCache<Int, ImageBitmap>(2) {}
+
 /**
- * Natural fine-art photographic wallpaper unique to each curated theme.
+ * Memory-optimized photographic wallpaper renderer (RGB_565 + display-bounded sampling on IO thread).
+ * Uses 50% less GPU texture RAM on low-end devices (OPPO A12 / itel P55s) with zero main-thread decode.
  */
 @Composable
 fun ThemeWallpaperArtwork(
     preset: FlowThemePreset,
     modifier: Modifier = Modifier
 ) {
-    Image(
-        painter = painterResource(id = preset.wallpaperResId()),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.fillMaxSize()
-    )
+    val context = LocalContext.current
+    val resId = preset.wallpaperResId()
+    var bitmap by remember(resId) { mutableStateOf(wallpaperBitmapCache.get(resId)) }
+
+    if (bitmap == null) {
+        LaunchedEffect(resId) {
+            val loaded = withContext(Dispatchers.IO) {
+                wallpaperBitmapCache.get(resId)?.let { return@withContext it }
+                runCatching {
+                    val dm = context.resources.displayMetrics
+                    val reqW = dm.widthPixels.coerceIn(540, 1080)
+                    val reqH = dm.heightPixels.coerceIn(960, 2400)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeResource(context.resources, resId, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / (sample * 2) >= reqW && bounds.outHeight / (sample * 2) >= reqH) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                    BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
+                }.getOrNull()
+            }
+            if (loaded != null) {
+                wallpaperBitmapCache.put(resId, loaded)
+                bitmap = loaded
+            }
+        }
+    }
+
+    val current = bitmap
+    if (current != null) {
+        Image(
+            bitmap = current,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.Low,
+            modifier = modifier.fillMaxSize()
+        )
+    } else {
+        Box(modifier = modifier.fillMaxSize().background(preset.previewSpec().bg))
+    }
 }
 
 /**

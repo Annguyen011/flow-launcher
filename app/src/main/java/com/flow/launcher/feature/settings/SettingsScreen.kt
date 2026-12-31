@@ -38,6 +38,8 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Category
@@ -120,6 +122,7 @@ import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.ThemePreviewCard
 import com.flow.launcher.core.designsystem.previewSpec
 import com.flow.launcher.core.designsystem.wallpaperResId
+import com.flow.launcher.core.platform.OemCompatibilityHelper
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.AppViewLayoutOption
@@ -1070,6 +1073,33 @@ fun SettingsScreen(
                                 viewModel.refreshEnvironmentState()
                                 Toast.makeText(context, t("Đã dọn bộ nhớ đệm", "Cache cleared"), Toast.LENGTH_SHORT).show()
                             }
+                        }
+                    }
+
+                    item {
+                        val diag = remember { OemCompatibilityHelper.collectDiagnostics(context) }
+                        SectionLabel(t("TƯƠNG THÍCH & TỐI ƯU THIẾT BỊ", "DEVICE & OEM OPTIMIZER"))
+                        SettingsCardGroup {
+                            ActionRow(
+                                icon = Icons.Outlined.Bolt,
+                                title = "${diag.manufacturer} ${diag.model}",
+                                value = "Android ${diag.androidVersion} · ${diag.refreshRateHz}Hz · ${diag.totalRamMb / 1024}GB"
+                            ) {}
+                            HairlineDivider()
+                            ActionRow(
+                                icon = Icons.Outlined.BatteryChargingFull,
+                                title = t("Chống tắt nền (OPPO / itel / Xiaomi)", "Background Stability (Battery)"),
+                                value = if (diag.isIgnoringBatteryOptimizations) t("Đã tối ưu", "Optimized") else t("Thiết lập", "Configure")
+                            ) {
+                                OemCompatibilityHelper.openBatteryOptimizationSettings(context)
+                            }
+                            HairlineDivider()
+                            Text(
+                                text = OemCompatibilityHelper.oemOptimizationTip(diag.oemFamily, isVi),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = FlowSpacing.lg, vertical = 10.dp)
+                            )
                         }
                     }
 
