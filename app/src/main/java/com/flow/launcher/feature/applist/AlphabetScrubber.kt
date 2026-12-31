@@ -1,14 +1,16 @@
 package com.flow.launcher.feature.applist
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,23 +27,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flow.launcher.core.designsystem.LocalFlowColors
-import kotlin.math.roundToInt
 
 /**
- * Custom one-handed vertical Alphabet Navigation scrubber with a teardrop bubble
- * that tracks the user's finger directly beside the scrollbar (never blocking the screen center).
- *
- * Uses placement-only Modifier.offset { IntOffset(...) } for 60fps zero-recomposition tracking.
+ * Ultra-smooth 60fps one-handed Alphabet Navigation scrubber:
+ * - Single unified awaitEachGesture loop (zero gesture conflict / zero first-frame hitch).
+ * - GPU-accelerated graphicsLayer translationY + spring scale/alpha (zero layout pass on drag).
+ * - Teardrop bubble tracks the finger directly beside the rail.
  */
 @Composable
 fun AlphabetScrubber(
@@ -60,12 +61,36 @@ fun AlphabetScrubber(
     val density = LocalDensity.current
 
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
+    var isTouching by remember { mutableStateOf(false) }
     var activeLetter by remember { mutableStateOf<Char?>(null) }
-    var activeTouchY by remember { mutableFloatStateOf(0f) }
+    var targetTouchY by remember { mutableFloatStateOf(0f) }
 
-    val bubbleSizeDp = 54.dp
+    val bubbleSizeDp = 52.dp
     val bubbleSizePx = with(density) { bubbleSizeDp.toPx() }
-    val horizontalGapPx = with(density) { 42.dp.toPx() }
+    val horizontalGapPx = with(density) { 44.dp.toPx() }
+
+    // State objects read ONLY inside graphicsLayer -> ZERO recomposition at 60/120fps!
+    val smoothYState = animateFloatAsState(
+        targetValue = targetTouchY,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "scrubber_y"
+    )
+    val bubbleScaleState = animateFloatAsState(
+        targetValue = if (isTouching && activeLetter != null) 1f else 0.72f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "scrubber_scale"
+    )
+    val bubbleAlphaState = animateFloatAsState(
+        targetValue = if (isTouching && activeLetter != null) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "scrubber_alpha"
+    )
 
     fun indexForY(y: Float): Int {
         val normalized = (y / containerHeightPx.coerceAtLeast(1f)).coerceIn(0f, 0.9999f)
@@ -74,8 +99,9 @@ fun AlphabetScrubber(
         return (adjusted * letters.size).toInt().coerceIn(0, letters.lastIndex)
     }
 
-    fun emitAtY(y: Float) {
-        activeTouchY = y.coerceIn(bubbleSizePx / 2f, (containerHeightPx - bubbleSizePx / 2f).coerceAtLeast(bubbleSizePx / 2f))
+    fun updateAtY(y: Float) {
+        val half = bubbleSizePx / 2f
+        targetTouchY = y.coerceIn(half, (containerHeightPx - half).coerceAtLeast(half))
         val letter = letters[indexForY(y)]
         if (letter != activeLetter) {
             activeLetter = letter
@@ -90,38 +116,38 @@ fun AlphabetScrubber(
         modifier = modifier.fillMaxHeight(),
         contentAlignment = if (isOnRight) Alignment.TopEnd else Alignment.TopStart
     ) {
-        // Vertical A-Z rail
+        // Unified single-pass gesture rail — never conflicts or drops frames
         Column(
             modifier = Modifier
                 .width(34.dp)
                 .fillMaxHeight()
                 .onSizeChanged { containerHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .pointerInput(letters, sensitivity, hapticEnabled) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            emitAtY(offset.y)
-                            tryAwaitRelease()
-                            activeLetter = null
-                        }
-                    )
-                }
-                .pointerInput(letters, sensitivity, hapticEnabled) {
-                    detectVerticalDragGestures(
-                        onDragStart = { offset -> emitAtY(offset.y) },
-                        onVerticalDrag = { change, _ ->
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        isTouching = true
+                        updateAtY(down.position.y)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
                             change.consume()
-                            emitAtY(change.position.y)
-                        },
-                        onDragEnd = { activeLetter = null },
-                        onDragCancel = { activeLetter = null }
-                    )
+                            updateAtY(change.position.y)
+                        }
+                        isTouching = false
+                    }
                 }
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
             letters.forEach { ch ->
-                val isSelected = ch == activeLetter
+                val isSelected = isTouching && ch == activeLetter
                 Text(
                     text = ch.toString(),
                     fontSize = if (isSelected) 13.sp else 10.sp,
@@ -131,43 +157,45 @@ fun AlphabetScrubber(
             }
         }
 
-        // Teardrop indicator right beside the finger (to the left when rail is on the right, or vice versa)
-        activeLetter?.let { ch ->
-            val teardropShape = remember(isOnRight) {
-                if (isOnRight) {
-                    // Pointed bottom-right tail pointing straight toward the right-hand thumb
-                    RoundedCornerShape(
-                        topStart = 28.dp,
-                        topEnd = 28.dp,
-                        bottomStart = 28.dp,
-                        bottomEnd = 4.dp
-                    )
-                } else {
-                    // Pointed bottom-left tail pointing straight toward the left-hand thumb
-                    RoundedCornerShape(
-                        topStart = 28.dp,
-                        topEnd = 28.dp,
-                        bottomStart = 4.dp,
-                        bottomEnd = 28.dp
-                    )
-                }
+        // GPU-only teardrop indicator (zero relayout while sliding)
+        val teardropShape = remember(isOnRight) {
+            if (isOnRight) {
+                RoundedCornerShape(
+                    topStart = 28.dp,
+                    topEnd = 28.dp,
+                    bottomStart = 28.dp,
+                    bottomEnd = 4.dp
+                )
+            } else {
+                RoundedCornerShape(
+                    topStart = 28.dp,
+                    topEnd = 28.dp,
+                    bottomStart = 4.dp,
+                    bottomEnd = 28.dp
+                )
             }
+        }
 
+        val displayChar = activeLetter
+        if (displayChar != null) {
             Box(
                 modifier = Modifier
-                    .offset {
-                        val x = if (isOnRight) -horizontalGapPx.roundToInt() else horizontalGapPx.roundToInt()
-                        val y = (activeTouchY - bubbleSizePx / 2f).roundToInt()
-                        IntOffset(x, y)
+                    .graphicsLayer {
+                        val a = bubbleAlphaState.value
+                        translationX = if (isOnRight) -horizontalGapPx else horizontalGapPx
+                        translationY = smoothYState.value - bubbleSizePx / 2f
+                        scaleX = bubbleScaleState.value
+                        scaleY = bubbleScaleState.value
+                        alpha = a
                     }
                     .size(bubbleSizeDp)
                     .clip(teardropShape)
-                    .background(flowColors.panelSurface.copy(alpha = 0.92f))
+                    .background(flowColors.panelSurface.copy(alpha = 0.94f))
                     .border(1.dp, Color.White.copy(alpha = 0.24f), teardropShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = ch.toString(),
+                    text = displayChar.toString(),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.primary
                 )

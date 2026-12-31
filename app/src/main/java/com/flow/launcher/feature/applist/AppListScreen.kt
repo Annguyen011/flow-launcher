@@ -163,6 +163,12 @@ fun AppListScreen(
                                 is AppListRow.Header -> "hdr_${row.letter}"
                                 is AppListRow.Entry -> "app_${row.app.id}"
                             }
+                        },
+                        contentType = { row ->
+                            when (row) {
+                                is AppListRow.Header -> 0
+                                is AppListRow.Entry -> 1
+                            }
                         }
                     ) { row ->
                         when (row) {

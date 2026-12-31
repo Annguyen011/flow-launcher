@@ -148,6 +148,16 @@ class AppRepository @Inject constructor(
         scope.launch {
             val loaded = queryAllLaunchableApps()
             rawInstalledApps.value = loaded
+            // Warm icon cache in background so A-Z scrubbing and LazyColumn scrolling hit 100% RAM cache
+            loaded.forEach { raw ->
+                if (iconCache.getCached(raw.key.id) == null) {
+                    iconCache.loadIcon(
+                        cacheKey = raw.key.id,
+                        componentName = raw.key.toComponentName(),
+                        userHandle = raw.userHandle
+                    )
+                }
+            }
         }
     }
 

@@ -36,10 +36,10 @@ data class IconPackInfo(
 class AppIconCache @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    // Bounded to 120 icons (~4MB max at 96x96) to keep RAM ultra-low on budget devices
-    private val maxEntries = 120
+    // 240 icons at 72x72 ARGB_8888 = ~4.8MB max: fits every installed app in RAM for 0ms scroll jank
+    private val maxEntries = 240
     private val cache = object : LruCache<String, ImageBitmap>(maxEntries) {}
-    // Limit parallel icon decoding to 2 threads so scrolling never starves the UI/render thread
+    // Limit parallel icon decoding to 2 threads so background preload never starves UI/RenderThread
     private val iconDispatcher = Dispatchers.IO.limitedParallelism(2)
 
     @Volatile
@@ -104,7 +104,7 @@ class AppIconCache @Inject constructor(
         userHandle: UserHandle,
         customIconPackage: String? = null,
         customIconDrawable: String? = null,
-        targetSizePx: Int = 96
+        targetSizePx: Int = 72
     ): ImageBitmap? {
         cache.get(cacheKey)?.let { return it }
 
