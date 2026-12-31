@@ -35,6 +35,7 @@ import com.flow.launcher.data.settings.BackupPreview
 import com.flow.launcher.data.settings.BackupRestoreManager
 import com.flow.launcher.data.settings.RestoreMode
 import com.flow.launcher.data.settings.RestoreResult
+import com.flow.launcher.data.wellbeing.SystemRecentSnapshot
 import com.flow.launcher.data.wellbeing.WellbeingRepository
 import com.flow.launcher.data.widgets.BuiltInWidgetsRepository
 import com.flow.launcher.data.widgets.GeocodingResult
@@ -116,6 +117,7 @@ data class LauncherUiState(
     val todayUsage: List<AppUsageSummary> = emptyList(),
     val citySearchResults: List<GeocodingResult> = emptyList(),
     val pinnedRecentKeys: Set<String> = emptySet(),
+    val hasUsageAccessForRecentsSync: Boolean = false,
     val pendingDistractingApp: AppItem? = null,
     val pendingBackupPreview: BackupPreview? = null
 )
@@ -155,8 +157,11 @@ class LauncherViewModel @Inject constructor(
     private val _cityResults = MutableStateFlow<List<GeocodingResult>>(emptyList())
     private val _pendingDistractingApp = MutableStateFlow<AppItem?>(null)
     private val _pendingBackupPreview = MutableStateFlow<BackupPreview?>(null)
+    private val _systemRecentSnapshot = MutableStateFlow(SystemRecentSnapshot())
+    private val _dismissedRecentsAtMs = MutableStateFlow<Map<String, Long>>(emptyMap())
     private var citySearchJob: Job? = null
     private var resumeRefreshJob: Job? = null
+    private var recentsSyncJob: Job? = null
     private var lastEnvRefreshAtMs: Long = 0L
 
     // Navigation State Manager flags (P0-7: consistent Home return without breaking ActivityResult flows)
@@ -219,9 +224,25 @@ class LauncherViewModel @Inject constructor(
         _cityResults,
         appRepository.pinnedRecentKeys,
         appRepository.observeSmartHabitKeysForNow(),
-        combine(_pendingDistractingApp, _pendingBackupPreview) { d, b -> d to b }
-    ) { packs, cities, pinned, habitKeys, (distracting, preview) ->
-        SmartBundle(packs, cities, pinned, habitKeys, distracting, preview)
+        combine(
+            _pendingDistractingApp,
+            _pendingBackupPreview,
+            _systemRecentSnapshot,
+            _dismissedRecentsAtMs
+        ) { d, b, sysRecents, dismissed ->
+            RecentsSyncBundle(d, b, sysRecents, dismissed)
+        }
+    ) { packs, cities, pinned, habitKeys, syncBundle ->
+        SmartBundle(
+            packs = packs,
+            cities = cities,
+            pinnedRecents = pinned,
+            habitKeys = habitKeys,
+            pendingDistracting = syncBundle.pendingDistracting,
+            pendingBackup = syncBundle.pendingBackup,
+            systemRecentSnapshot = syncBundle.systemRecentSnapshot,
+            dismissedRecentsAtMs = syncBundle.dismissedRecentsAtMs
+        )
     }
 
     val uiState: StateFlow<LauncherUiState> = combine(
@@ -271,13 +292,35 @@ class LauncherViewModel @Inject constructor(
             .sortedByDescending { it.launchCount }
         val suggested = (habitSuggestions + freqSuggestions).distinctBy { it.id }.take(4)
 
-        // Recents Deck 2.0: pinned first, then most recently launched, strictly honoring Focus Mode & Hidden
+        // Recents Deck 2.0 + Real Android System Sync:
+        // Merges pinned cards + Flow history + Android UsageEvents foreground activity,
+        // while automatically pruning apps force-stopped or destroyed in Android System Recents.
+        val sysSnap = smart.systemRecentSnapshot
+        val dismissedMap = smart.dismissedRecentsAtMs
         val recent = allowedApps
-            .filter { it.lastLaunchedAt > 0L || it.id in smart.pinnedRecents }
+            .mapNotNull { app ->
+                val isPinned = app.id in smart.pinnedRecents
+                val isStopped = app.packageName in sysSnap.stoppedPackages
+                val closedAt = sysSnap.closedPackagesAtMs[app.packageName] ?: 0L
+                val dismissedAt = dismissedMap[app.packageName] ?: 0L
+                val sysActiveAt = sysSnap.activePackagesLastUsedMs[app.packageName] ?: 0L
+
+                val flowTs = if (app.lastLaunchedAt > 0L && !isStopped && closedAt <= app.lastLaunchedAt) {
+                    app.lastLaunchedAt
+                } else 0L
+
+                val sysTs = if (sysActiveAt > 0L && !isStopped && sysActiveAt > dismissedAt && closedAt <= sysActiveAt) {
+                    sysActiveAt
+                } else 0L
+
+                val effectiveTs = maxOf(flowTs, sysTs)
+                if (isPinned || effectiveTs > 0L) app to effectiveTs else null
+            }
             .sortedWith(
-                compareByDescending<AppItem> { it.id in smart.pinnedRecents }
-                    .thenByDescending { it.lastLaunchedAt }
+                compareByDescending<Pair<AppItem, Long>> { it.first.id in smart.pinnedRecents }
+                    .thenByDescending { it.second }
             )
+            .map { it.first }
             .take(12)
 
         val filteredFolders = core.folders.map { folder ->
@@ -333,6 +376,7 @@ class LauncherViewModel @Inject constructor(
             todayUsage = extra.usage,
             citySearchResults = smart.cities,
             pinnedRecentKeys = smart.pinnedRecents,
+            hasUsageAccessForRecentsSync = sysSnap.hasUsageAccess,
             pendingDistractingApp = smart.pendingDistracting,
             pendingBackupPreview = smart.pendingBackup
         )
@@ -408,6 +452,7 @@ class LauncherViewModel @Inject constructor(
         if (awaitingActivityResult) {
             awaitingActivityResult = false
             refreshEnvironmentState(force = true)
+            syncRecentsWithSystem(notifyToast = false)
             return
         }
         if (externalAppLaunched) {
@@ -426,10 +471,53 @@ class LauncherViewModel @Inject constructor(
             }
         }
         refreshEnvironmentState(force = false)
+        syncRecentsWithSystem(notifyToast = false)
+    }
+
+    /**
+     * Synchronizes Flow's Multi bar & Recents Deck with Android OS signals:
+     * - Detects force-stopped apps (FLAG_STOPPED, works without extra permissions)
+     * - Detects apps opened outside Flow & destroyed activities via UsageEvents (when Usage Access is granted)
+     * - Automatically cleans stale non-pinned entries from Flow's DB when Android reports them closed/stopped.
+     */
+    fun syncRecentsWithSystem(notifyToast: Boolean = false) {
+        recentsSyncJob?.cancel()
+        recentsSyncJob = viewModelScope.launch {
+            val currentApps = appRepository.allApps.value
+            val pinned = uiState.value.pinnedRecentKeys
+            val candidates = currentApps
+                .filter { it.lastLaunchedAt > 0L || it.id in pinned }
+                .map { it.packageName }
+                .toSet()
+
+            val snap = wellbeingRepository.querySystemRecentSnapshot(candidates)
+            _systemRecentSnapshot.value = snap
+
+            // Prune non-pinned apps from Flow DB if Android reports them force-stopped or destroyed after last launch
+            for (app in currentApps) {
+                if (app.lastLaunchedAt <= 0L || app.id in pinned) continue
+                val isStopped = app.packageName in snap.stoppedPackages
+                val destroyedAfterLaunch = (snap.closedPackagesAtMs[app.packageName] ?: 0L) > app.lastLaunchedAt
+                if (isStopped || destroyedAfterLaunch) {
+                    appRepository.dismissRecentApp(app.id, alsoUnpin = false)
+                }
+            }
+            if (notifyToast) {
+                val msg = if (snap.hasUsageAccess) {
+                    "Đã đồng bộ trạng thái app từ Android"
+                } else {
+                    "Đã kiểm tra app đã buộc dừng (bật Usage Access để đồng bộ đầy đủ)"
+                }
+                _effects.tryEmit(LauncherEffect.Toast(msg))
+            }
+        }
     }
 
     fun navigateTo(dest: LauncherDestination) {
         _destination.value = dest
+        if (dest == LauncherDestination.RECENTS) {
+            syncRecentsWithSystem(notifyToast = false)
+        }
         if (dest != LauncherDestination.SEARCH) {
             _searchQuery.value = ""
         }
@@ -579,13 +667,20 @@ class LauncherViewModel @Inject constructor(
     }
 
     fun dismissRecentApp(app: AppItem, alsoUnpin: Boolean = true) {
+        _dismissedRecentsAtMs.value = _dismissedRecentsAtMs.value + (app.packageName to System.currentTimeMillis())
         viewModelScope.launch {
             appRepository.dismissRecentApp(app.id, alsoUnpin = alsoUnpin)
         }
     }
 
     fun clearAllRecents(includePinned: Boolean = false) {
-        val hadPinned = uiState.value.pinnedRecentKeys.isNotEmpty()
+        val now = System.currentTimeMillis()
+        val pinned = uiState.value.pinnedRecentKeys
+        val dismissedUpdates = uiState.value.recentApps
+            .filter { includePinned || it.id !in pinned }
+            .associate { it.packageName to now }
+        _dismissedRecentsAtMs.value = _dismissedRecentsAtMs.value + dismissedUpdates
+        val hadPinned = pinned.isNotEmpty()
         viewModelScope.launch {
             appRepository.clearAllRecentApps(includePinned = includePinned)
             val msg = if (!includePinned && hadPinned) {
@@ -978,11 +1073,20 @@ private data class ExtraBundle(
     val usage: List<AppUsageSummary>
 )
 
+private data class RecentsSyncBundle(
+    val pendingDistracting: AppItem?,
+    val pendingBackup: BackupPreview?,
+    val systemRecentSnapshot: SystemRecentSnapshot,
+    val dismissedRecentsAtMs: Map<String, Long>
+)
+
 private data class SmartBundle(
     val packs: List<IconPackInfo>,
     val cities: List<GeocodingResult>,
     val pinnedRecents: Set<String>,
     val habitKeys: List<String>,
     val pendingDistracting: AppItem?,
-    val pendingBackup: BackupPreview?
+    val pendingBackup: BackupPreview?,
+    val systemRecentSnapshot: SystemRecentSnapshot,
+    val dismissedRecentsAtMs: Map<String, Long>
 )

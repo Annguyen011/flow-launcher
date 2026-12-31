@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -81,6 +82,8 @@ fun RecentsDeckScreen(
     onOpenAppInfo: (AppItem) -> Unit,
     onClearAll: (includePinned: Boolean) -> Unit,
     onOpenSystemRecents: () -> Unit,
+    onRefreshSync: () -> Unit = {},
+    onOpenUsageAccess: () -> Unit = {},
     onOpenSearch: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -142,6 +145,62 @@ fun RecentsDeckScreen(
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
+            }
+
+            // Real-time Android Sync status banner
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlowSpacing.lg, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .border(
+                        0.75.dp,
+                        if (state.hasUsageAccessForRecentsSync) Color(0xFF4CAF50).copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        if (state.hasUsageAccessForRecentsSync) onRefreshSync() else onOpenUsageAccess()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (state.hasUsageAccessForRecentsSync) Color(0xFF4CAF50)
+                                else MaterialTheme.colorScheme.primary
+                            )
+                    )
+                    Text(
+                        text = if (state.hasUsageAccessForRecentsSync) {
+                            if (isVi) "Đã đồng bộ trạng thái app từ Android · Chạm để làm mới"
+                            else "Synced with Android activity · Tap to refresh"
+                        } else {
+                            if (isVi) "Bật Usage Access để tự đồng bộ app mở/tắt từ Android"
+                            else "Enable Usage Access to sync opened/closed apps from Android"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.Sync,
+                    contentDescription = "Sync",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             // Layered / Stacked Cards vertical deck (ultra-lightweight GPU swipe)

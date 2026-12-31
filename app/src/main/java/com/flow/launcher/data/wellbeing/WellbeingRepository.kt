@@ -1,9 +1,11 @@
 package com.flow.launcher.data.wellbeing
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
@@ -20,6 +22,13 @@ import java.util.Calendar
 import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class SystemRecentSnapshot(
+    val activePackagesLastUsedMs: Map<String, Long> = emptyMap(),
+    val closedPackagesAtMs: Map<String, Long> = emptyMap(),
+    val stoppedPackages: Set<String> = emptySet(),
+    val hasUsageAccess: Boolean = false
+)
 
 @Singleton
 class WellbeingRepository @Inject constructor(
@@ -132,5 +141,85 @@ class WellbeingRepository @Inject constructor(
         lastLoadedAtMs = now
         cachedUsage = result
         result
+    }
+
+    /**
+     * Synchronizes Flow Launcher's recent apps state with real Android OS signals:
+     * 1. ApplicationInfo.FLAG_STOPPED (no special permission needed) — detects force-stopped apps.
+     * 2. UsageStatsManager.queryEvents() (when Usage Access is granted) — detects apps opened
+     *    outside Flow (notifications, links, System Recents) and activities destroyed on API 29+.
+     */
+    suspend fun querySystemRecentSnapshot(
+        candidatePackagesToCheckStopped: Set<String>
+    ): SystemRecentSnapshot = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val stopped = HashSet<String>()
+        for (pkg in candidatePackagesToCheckStopped) {
+            if (pkg.isBlank() || pkg == context.packageName) continue
+            val isStopped = runCatching {
+                val info = pm.getApplicationInfo(pkg, 0)
+                (info.flags and ApplicationInfo.FLAG_STOPPED) != 0
+            }.getOrDefault(false)
+            if (isStopped) stopped.add(pkg)
+        }
+
+        val hasAccess = hasUsageStatsPermission()
+        if (!hasAccess) {
+            return@withContext SystemRecentSnapshot(
+                stoppedPackages = stopped,
+                hasUsageAccess = false
+            )
+        }
+
+        val usm = context.getSystemService(UsageStatsManager::class.java)
+            ?: return@withContext SystemRecentSnapshot(stoppedPackages = stopped, hasUsageAccess = false)
+
+        val now = System.currentTimeMillis()
+        val windowStart = now - 6L * 60L * 60L * 1000L // last 6 hours
+        val events = runCatching { usm.queryEvents(windowStart, now) }.getOrNull()
+            ?: return@withContext SystemRecentSnapshot(stoppedPackages = stopped, hasUsageAccess = true)
+
+        val lastResumedMs = HashMap<String, Long>()
+        val event = UsageEvents.Event()
+
+        while (events.hasNextEvent()) {
+            if (!events.getNextEvent(event)) break
+            val pkg = event.packageName ?: continue
+            if (pkg == context.packageName || pkg == "com.android.systemui") continue
+
+            @Suppress("DEPRECATION")
+            val isResumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+            } else {
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            }
+
+            if (isResumed) {
+                lastResumedMs[pkg] = event.timeStamp
+            }
+        }
+
+        // Also check FLAG_STOPPED for any recently-seen packages from UsageEvents
+        for (pkg in lastResumedMs.keys) {
+            if (pkg in stopped) continue
+            val isStopped = runCatching {
+                val info = pm.getApplicationInfo(pkg, 0)
+                (info.flags and ApplicationInfo.FLAG_STOPPED) != 0
+            }.getOrDefault(false)
+            if (isStopped) stopped.add(pkg)
+        }
+
+        val activeLastUsed = HashMap<String, Long>()
+        for ((pkg, resumedTs) in lastResumedMs) {
+            if (pkg in stopped) continue
+            activeLastUsed[pkg] = resumedTs
+        }
+
+        SystemRecentSnapshot(
+            activePackagesLastUsedMs = activeLastUsed,
+            closedPackagesAtMs = emptyMap(),
+            stoppedPackages = stopped,
+            hasUsageAccess = true
+        )
     }
 }

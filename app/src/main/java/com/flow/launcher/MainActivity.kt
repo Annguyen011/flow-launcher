@@ -313,6 +313,11 @@ class MainActivity : AppCompatActivity() {
                                 onOpenAppInfo = viewModel::openAppInfo,
                                 onClearAll = { includePinned -> viewModel.clearAllRecents(includePinned) },
                                 onOpenSystemRecents = viewModel::openSystemRecents,
+                                onRefreshSync = { viewModel.syncRecentsWithSystem(notifyToast = true) },
+                                onOpenUsageAccess = {
+                                    viewModel.markAwaitingActivityResult(true)
+                                    viewModel.openUsageAccess()
+                                },
                                 onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
                                 onBack = viewModel::returnHome
                             )
