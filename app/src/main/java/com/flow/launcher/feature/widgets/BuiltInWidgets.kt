@@ -10,8 +10,19 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -294,49 +305,205 @@ fun FlowClockHeader(
             }
         }
 
-        // Music widget (Lucian.lab hairline glass pill)
+        // Sleek Live Now Playing Media Card (Album art + animated equalizer + progress bar + 1-tap open app)
         if (!settings.ultraMinimalMode && settings.showMusicWidget && mediaState.hasActiveMedia) {
             Spacer(modifier = Modifier.height(FlowSpacing.xs))
-            Row(
+            LiveMediaPlayerCard(
+                mediaState = mediaState,
+                onPlayPause = onMediaPlayPause,
+                onNext = onMediaNext,
+                onPrev = onMediaPrev,
+                onOpenMediaApp = {
+                    val pkg = mediaState.packageName
+                    if (pkg.isNotBlank()) {
+                        runCatching {
+                            context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent ->
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveMediaPlayerCard(
+    mediaState: MediaPlaybackState,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onOpenMediaApp: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val accent = MaterialTheme.colorScheme.primary
+    val artBitmap = remember(mediaState.albumArt) { mediaState.albumArt?.asImageBitmap() }
+    val cardShape = RoundedCornerShape(22.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        flowColors.panelSurface.copy(alpha = 0.78f),
+                        accent.copy(alpha = 0.16f)
+                    )
+                )
+            )
+            .border(0.85.dp, accent.copy(alpha = 0.32f), cardShape)
+            .clickable(onClick = onOpenMediaApp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Album Art / Music emblem
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(flowColors.panelSurface.copy(alpha = 0.56f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                    .padding(horizontal = FlowSpacing.md, vertical = FlowSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                if (artBitmap != null) {
+                    Image(
+                        bitmap = artBitmap,
+                        contentDescription = mediaState.title,
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.Low,
+                        modifier = Modifier.size(46.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.MusicNote,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (mediaState.isPlaying) {
+                        MiniEqualizerBars(color = accent)
+                    }
                     Text(
                         text = mediaState.title,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = flowColors.wallpaperTextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (mediaState.artist.isNotBlank()) {
-                        Text(
-                            text = mediaState.artist,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
-                IconButton(onClick = onMediaPrev, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous")
-                }
-                IconButton(onClick = onMediaPlayPause, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        if (mediaState.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = "Play/Pause"
+                if (mediaState.artist.isNotBlank()) {
+                    Text(
+                        text = mediaState.artist,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = flowColors.wallpaperTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onMediaNext, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.SkipNext, contentDescription = "Next")
-                }
             }
+
+            IconButton(onClick = onPrev, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Outlined.SkipPrevious,
+                    contentDescription = "Previous",
+                    tint = flowColors.wallpaperTextPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+                    .clickable(onClick = onPlayPause),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (mediaState.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    contentDescription = "Play/Pause",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Outlined.SkipNext,
+                    contentDescription = "Next",
+                    tint = flowColors.wallpaperTextPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // Sleek bottom progress bar (when duration is known)
+        if (mediaState.durationMs > 0L) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(mediaState.progressFraction.coerceAtLeast(0.03f))
+                        .height(2.5.dp)
+                        .background(accent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniEqualizerBars(color: Color) {
+    val transition = rememberInfiniteTransition(label = "eq")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "eq1"
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(340), RepeatMode.Reverse),
+        label = "eq2"
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(480), RepeatMode.Reverse),
+        label = "eq3"
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.height(12.dp)
+    ) {
+        listOf(bar1, bar2, bar3).forEach { frac ->
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height((12f * frac).dp)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(color)
+            )
         }
     }
 }

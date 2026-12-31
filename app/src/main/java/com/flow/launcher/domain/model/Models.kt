@@ -2,6 +2,7 @@ package com.flow.launcher.domain.model
 
 import android.app.PendingIntent
 import android.app.RemoteInput
+import android.graphics.Bitmap
 import android.os.UserHandle
 import androidx.compose.runtime.Immutable
 import com.flow.launcher.core.common.AppKey
@@ -97,9 +98,14 @@ data class MediaPlaybackState(
     val title: String = "",
     val artist: String = "",
     val isPlaying: Boolean = false,
-    val packageName: String = ""
+    val packageName: String = "",
+    val albumArt: Bitmap? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L
 ) {
     val hasActiveMedia: Boolean get() = title.isNotBlank()
+    val progressFraction: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
 @Immutable

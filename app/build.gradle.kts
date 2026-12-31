@@ -45,6 +45,7 @@ android {
         versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resourceConfigurations += listOf("en", "vi")
         vectorDrawables {
             useSupportLibrary = true
         }

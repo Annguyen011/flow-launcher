@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -36,6 +37,7 @@ import javax.inject.Singleton
 class FlowNotificationListenerService : NotificationListenerService() {
 
     private var activeMediaController: MediaController? = null
+    private var sessionsChangedListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
 
     private val mediaCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -51,6 +53,7 @@ class FlowNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         serviceRef = WeakReference(this)
         NotificationBridge.setConnected(true)
+        registerActiveSessionsListener()
         syncAllNotifications()
         refreshMediaSession()
     }
@@ -58,8 +61,30 @@ class FlowNotificationListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         NotificationBridge.clearAll()
+        unregisterActiveSessionsListener()
         detachMediaController()
         if (serviceRef?.get() === this) serviceRef = null
+    }
+
+    private fun registerActiveSessionsListener() {
+        runCatching {
+            val msm = getSystemService(MediaSessionManager::class.java) ?: return
+            val comp = ComponentName(this, FlowNotificationListenerService::class.java)
+            unregisterActiveSessionsListener()
+            val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+                bindBestController(controllers.orEmpty())
+            }
+            msm.addOnActiveSessionsChangedListener(listener, comp)
+            sessionsChangedListener = listener
+        }
+    }
+
+    private fun unregisterActiveSessionsListener() {
+        val listener = sessionsChangedListener ?: return
+        sessionsChangedListener = null
+        runCatching {
+            getSystemService(MediaSessionManager::class.java)?.removeOnActiveSessionsChangedListener(listener)
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -134,18 +159,21 @@ class FlowNotificationListenerService : NotificationListenerService() {
         runCatching {
             val msm = getSystemService(MediaSessionManager::class.java) ?: return
             val comp = ComponentName(this, FlowNotificationListenerService::class.java)
-            val controllers = msm.getActiveSessions(comp)
-            val best = controllers.firstOrNull {
-                it.playbackState?.state == PlaybackState.STATE_PLAYING
-            } ?: controllers.firstOrNull()
-
-            if (best?.sessionToken != activeMediaController?.sessionToken) {
-                detachMediaController()
-                activeMediaController = best
-                activeMediaController?.registerCallback(mediaCallback)
-            }
-            pushMediaState(activeMediaController)
+            bindBestController(msm.getActiveSessions(comp))
         }
+    }
+
+    private fun bindBestController(controllers: List<MediaController>) {
+        val best = controllers.firstOrNull {
+            it.playbackState?.state == PlaybackState.STATE_PLAYING
+        } ?: controllers.firstOrNull()
+
+        if (best?.sessionToken != activeMediaController?.sessionToken) {
+            detachMediaController()
+            activeMediaController = best
+            activeMediaController?.registerCallback(mediaCallback)
+        }
+        pushMediaState(activeMediaController)
     }
 
     private fun detachMediaController() {
@@ -161,14 +189,34 @@ class FlowNotificationListenerService : NotificationListenerService() {
         val meta = controller.metadata
         val state = controller.playbackState
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
-        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM)
+            ?: ""
         val isPlaying = state?.state == PlaybackState.STATE_PLAYING
+        val durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+        val positionMs = state?.position?.coerceAtLeast(0L) ?: 0L
+
+        // Downscale album artwork to tiny 96x96 thumbnail (~18 KB) so it looks crisp with near-zero RAM
+        val rawArt: Bitmap? = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val thumbArt = rawArt?.let { src ->
+            runCatching {
+                if (src.width <= 96 && src.height <= 96) src
+                else Bitmap.createScaledBitmap(src, 96, 96, true)
+            }.getOrNull()
+        }
+
         NotificationBridge.updateMediaState(
             MediaPlaybackState(
                 title = title,
                 artist = artist,
                 isPlaying = isPlaying,
-                packageName = controller.packageName.orEmpty()
+                packageName = controller.packageName.orEmpty(),
+                albumArt = thumbArt,
+                positionMs = positionMs,
+                durationMs = durationMs
             )
         )
     }
