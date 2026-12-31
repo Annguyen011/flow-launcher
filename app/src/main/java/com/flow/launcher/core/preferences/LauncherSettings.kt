@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class FlowThemePreset {
+    LUCIAN_LAB,
     PURE_BLACK,
     SNOW_WHITE,
     GRAPHITE,
@@ -75,21 +76,21 @@ enum class AppLanguageOption {
 @Serializable
 data class LauncherSettings(
     // Appearance
-    val themePreset: FlowThemePreset = FlowThemePreset.PURE_BLACK,
+    val themePreset: FlowThemePreset = FlowThemePreset.LUCIAN_LAB,
     val useDynamicColor: Boolean = false,
-    val accentColorHex: Long = 0xFF64B5F6,
-    val iconSizeDp: Int = 40,
+    val accentColorHex: Long = 0xFFD9E6F2,
+    val iconSizeDp: Int = 36,
     val iconShape: IconShapeOption = IconShapeOption.SQUIRCLE,
     val fontFamily: FontFamilyOption = FontFamilyOption.SANS,
     val fontScale: Float = 1.0f,
-    val appSpacingDp: Int = 10,
+    val appSpacingDp: Int = 8,
     val animationSpeed: Float = 1.0f,
     val hapticFeedback: Boolean = true,
     val iconPackPackage: String = "",
     val showAppIcons: Boolean = true,
     val showFavoriteLabels: Boolean = true,
     val ultraMinimalMode: Boolean = false,
-    val wallpaperScrimAlpha: Float = 0.25f,
+    val wallpaperScrimAlpha: Float = 0.22f,
 
     // Home Screen
     val homeAlignment: HomeAlignmentOption = HomeAlignmentOption.BOTTOM_ONE_HANDED,

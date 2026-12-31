@@ -1,7 +1,12 @@
 package com.flow.launcher.feature.widgets
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -41,11 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.flow.launcher.R
 import com.flow.launcher.core.database.WidgetSlotEntity
@@ -59,7 +67,6 @@ import com.flow.launcher.domain.model.BatteryStatus
 import com.flow.launcher.domain.model.CalendarEventItem
 import com.flow.launcher.domain.model.MediaPlaybackState
 import com.flow.launcher.domain.model.WeatherData
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -82,13 +89,25 @@ fun FlowClockHeader(
     modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
+    val context = LocalContext.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            val delayMs = 60_000L - (nowMillis % 60_000L) + 250L
-            delay(delayMs.coerceIn(1_000L, 60_000L))
+    // Battery-efficient: listens to system ACTION_TIME_TICK (zero background polling)
+    DisposableEffect(context) {
+        nowMillis = System.currentTimeMillis()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                nowMillis = System.currentTimeMillis()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter)
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
         }
     }
 
@@ -99,8 +118,7 @@ fun FlowClockHeader(
         SimpleDateFormat(timePattern, locale).format(Date(nowMillis))
     }
     val dateText = remember(nowMillis, locale) {
-        SimpleDateFormat("EEEE, d MMM", locale).format(Date(nowMillis))
-            .replaceFirstChar { it.titlecase(locale) }
+        SimpleDateFormat("EEE, d MMM", locale).format(Date(nowMillis)).uppercase(locale)
     }
 
     Column(
@@ -138,45 +156,52 @@ fun FlowClockHeader(
             }
         }
 
-        // Date + Battery + Weather compact line
+        // Lucian.lab Editorial Date + Battery + Weather compact status line
         if (!settings.ultraMinimalMode && (settings.showDate || settings.showBatteryWidget || settings.showWeatherWidget)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (settings.showDate) {
                     Text(
                         text = dateText,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            letterSpacing = 1.4.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = flowColors.wallpaperTextSecondary
                     )
                 }
 
                 if (settings.showBatteryWidget) {
+                    if (settings.showDate) {
+                        Text("·", color = flowColors.wallpaperTextSecondary.copy(alpha = 0.5f))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (battery.isCharging) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd,
                             contentDescription = null,
                             tint = flowColors.wallpaperTextSecondary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
                             text = "${battery.percent}%",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
                             color = flowColors.wallpaperTextSecondary
                         )
                     }
                 }
 
                 if (settings.showWeatherWidget) {
+                    Text("·", color = flowColors.wallpaperTextSecondary.copy(alpha = 0.5f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Outlined.WbCloudy,
                             contentDescription = null,
                             tint = flowColors.wallpaperTextSecondary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         val weatherText = if (weather != null) {
@@ -187,7 +212,7 @@ fun FlowClockHeader(
                         }
                         Text(
                             text = weatherText,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.6.sp),
                             color = flowColors.wallpaperTextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -223,14 +248,15 @@ fun FlowClockHeader(
             }
         }
 
-        // Music widget (MediaSession)
+        // Music widget (Lucian.lab hairline glass pill)
         if (!settings.ultraMinimalMode && settings.showMusicWidget && mediaState.hasActiveMedia) {
             Spacer(modifier = Modifier.height(FlowSpacing.xs))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(flowColors.panelSurface.copy(alpha = 0.72f))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(flowColors.panelSurface.copy(alpha = 0.56f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
                     .padding(horizontal = FlowSpacing.md, vertical = FlowSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {

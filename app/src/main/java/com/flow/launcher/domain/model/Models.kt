@@ -25,10 +25,10 @@ data class AppItem(
     val lastLaunchedAt: Long = 0L,
     val isWorkProfile: Boolean = false
 ) {
-    val id: String get() = key.id
-    val packageName: String get() = key.packageName
-    val displayLabel: String get() = customLabel?.takeIf { it.isNotBlank() } ?: originalLabel
-    val alphabetBucket: Char get() = VietnameseTextUtils.alphabetBucket(displayLabel)
+    val id: String = key.id
+    val packageName: String = key.packageName
+    val displayLabel: String = customLabel?.takeIf { it.isNotBlank() } ?: originalLabel
+    val alphabetBucket: Char = VietnameseTextUtils.alphabetBucket(displayLabel)
 }
 
 @Immutable

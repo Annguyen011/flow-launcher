@@ -101,6 +101,27 @@ fun buildColorScheme(
     }
 
     return when (preset) {
+        FlowThemePreset.LUCIAN_LAB -> {
+            darkColorScheme(
+                primary = accent,
+                onPrimary = Color(0xFF090B0E),
+                secondary = Color(0xFF8E96A4),
+                background = Color(0xFF090A0C),
+                onBackground = Color(0xFFF4F5F7),
+                surface = Color(0xFF101216),
+                onSurface = Color(0xFFF4F5F7),
+                surfaceVariant = Color(0xFF171A20),
+                onSurfaceVariant = Color(0xFF9EA5B2),
+                outline = Color(0xFF262A33)
+            ) to FlowExtendedColors(
+                wallpaperTextPrimary = Color(0xFFF7F8FA),
+                wallpaperTextSecondary = Color(0xC8D8DEE9),
+                wallpaperScrim = Color(0x38090A0C),
+                panelSurface = Color(0xEB0B0D11),
+                isDark = true
+            )
+        }
+
         FlowThemePreset.PURE_BLACK -> {
             darkColorScheme(
                 primary = accent,
@@ -225,10 +246,10 @@ private fun buildTypography(fontFamily: FontFamily, scale: Float): Typography {
     return Typography(
         displayLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Light,
-            fontSize = (52 * s).sp,
-            lineHeight = (58 * s).sp,
-            letterSpacing = (-1.2).sp
+            fontWeight = FontWeight.ExtraLight,
+            fontSize = (58 * s).sp,
+            lineHeight = (62 * s).sp,
+            letterSpacing = (-2.0).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = fontFamily,

@@ -28,6 +28,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Allows direct local ADB testing of the R8-optimized Release APK without committing any keystore
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

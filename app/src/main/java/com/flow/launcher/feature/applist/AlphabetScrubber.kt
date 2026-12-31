@@ -1,6 +1,7 @@
 package com.flow.launcher.feature.applist
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -127,17 +129,19 @@ fun AlphabetBubbleOverlay(
     letter: Char,
     modifier: Modifier = Modifier
 ) {
+    val flowColors = LocalFlowColors.current
     Box(
         modifier = modifier
-            .size(72.dp)
+            .size(64.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
+            .background(flowColors.panelSurface.copy(alpha = 0.88f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = letter.toString(),
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onPrimary
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Light),
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }

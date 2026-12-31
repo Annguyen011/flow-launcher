@@ -2,6 +2,7 @@ package com.flow.launcher.feature.home
 
 import android.appwidget.AppWidgetProviderInfo
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.flow.launcher.core.database.SearchHistoryDao
@@ -70,6 +71,7 @@ sealed interface LauncherEffect {
     data class ConfigureWidget(val appWidgetId: Int, val provider: AppWidgetProviderInfo) : LauncherEffect
 }
 
+@Immutable
 data class LauncherUiState(
     val settings: LauncherSettings = LauncherSettings(),
     val destination: LauncherDestination = LauncherDestination.HOME,
@@ -272,17 +274,22 @@ class LauncherViewModel @Inject constructor(
         refreshEnvironmentState()
     }
 
+    private var iconPacksLoaded = false
+
     fun refreshEnvironmentState() {
         _isDefaultLauncher.value = defaultLauncherHelper.isDefaultLauncher()
         wallpaperContrastHelper.refresh()
         viewModelScope.launch {
-            _iconPacks.value = iconCache.loadInstalledIconPacks()
+            if (!iconPacksLoaded) {
+                iconPacksLoaded = true
+                _iconPacks.value = iconCache.loadInstalledIconPacks()
+            }
             val s = settingsRepository.getCurrent()
             if (s.showCalendarWidget) builtInWidgetsRepository.refreshCalendarEvents()
             if (s.showWeatherWidget) {
                 builtInWidgetsRepository.refreshWeather(s.weatherCity, s.weatherLat, s.weatherLon)
             }
-            if (wellbeingRepository.hasUsageStatsPermission()) {
+            if (wellbeingRepository.hasUsageStatsPermission() && _destination.value == LauncherDestination.SETTINGS) {
                 _todayUsage.value = wellbeingRepository.loadTodayUsage(appRepository.allApps.value)
             }
         }

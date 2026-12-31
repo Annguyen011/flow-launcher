@@ -1,6 +1,7 @@
 package com.flow.launcher.feature.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -103,10 +106,19 @@ fun HomeScreen(
     var dragDx by remember { mutableFloatStateOf(0f) }
     var dragDy by remember { mutableFloatStateOf(0f) }
 
+    val scrimGradient = remember(flowColors.wallpaperScrim) {
+        val base = flowColors.wallpaperScrim
+        Brush.verticalGradient(
+            0.0f to base.copy(alpha = (base.alpha * 1.15f).coerceAtMost(0.75f)),
+            0.42f to base.copy(alpha = (base.alpha * 0.45f).coerceAtLeast(0.05f)),
+            1.0f to base.copy(alpha = (base.alpha * 1.45f).coerceAtMost(0.82f))
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(flowColors.wallpaperScrim)
+            .background(scrimGradient)
             .pointerInput(settings) {
                 detectTapGestures(
                     onDoubleTap = { onGestureDoubleTap() },
@@ -326,75 +338,82 @@ fun HomeScreen(
                 }
             }
 
-            // Bottom Quick Access Control bar (one-handed reach)
+            // Bottom Quick Access Control bar (Lucian.lab hairline glass pill, zero heavy shadow)
             if (settings.showSearchButton) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.sm),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = flowColors.panelSurface.copy(alpha = 0.72f),
+                    val pillShape = RoundedCornerShape(28.dp)
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = FlowSpacing.touchTargetMin)
+                            .clip(pillShape)
+                            .background(flowColors.panelSurface.copy(alpha = 0.52f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), pillShape)
                             .clickable(onClick = onOpenSearch)
+                            .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.md),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.md),
-                            verticalAlignment = Alignment.CenterVertically
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.search_apps_hint),
+                            tint = flowColors.wallpaperTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(FlowSpacing.sm))
+                        Text(
+                            text = stringResource(R.string.search_apps_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = flowColors.wallpaperTextSecondary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(flowColors.panelSurface.copy(alpha = 0.52f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), pillShape)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onOpenQuickPanel,
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = stringResource(R.string.search_apps_hint),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                imageVector = Icons.Outlined.Dashboard,
+                                contentDescription = stringResource(R.string.quick_access),
+                                tint = flowColors.wallpaperTextPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Spacer(modifier = Modifier.width(FlowSpacing.sm))
-                            Text(
-                                text = stringResource(R.string.search_apps_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        IconButton(
+                            onClick = { onOpenAppListAtLetter(null) },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Apps,
+                                contentDescription = stringResource(R.string.all_apps),
+                                tint = flowColors.wallpaperTextPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    }
-
-                    Spacer(modifier = Modifier.width(FlowSpacing.sm))
-
-                    IconButton(
-                        onClick = onOpenQuickPanel,
-                        modifier = Modifier.size(FlowSpacing.touchTargetMin)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Dashboard,
-                            contentDescription = stringResource(R.string.quick_access),
-                            tint = flowColors.wallpaperTextPrimary
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { onOpenAppListAtLetter(null) },
-                        modifier = Modifier.size(FlowSpacing.touchTargetMin)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Apps,
-                            contentDescription = stringResource(R.string.all_apps),
-                            tint = flowColors.wallpaperTextPrimary
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(FlowSpacing.touchTargetMin)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.settings),
-                            tint = flowColors.wallpaperTextPrimary
-                        )
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.settings),
+                                tint = flowColors.wallpaperTextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

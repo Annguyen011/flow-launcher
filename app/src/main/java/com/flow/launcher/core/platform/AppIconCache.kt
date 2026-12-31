@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import javax.inject.Inject
@@ -30,12 +31,16 @@ data class IconPackInfo(
  * Memory-bounded LruCache for app icons with optional third-party Icon Pack (appfilter.xml) support.
  * Runs all bitmap decoding and icon pack parsing off the main thread.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class AppIconCache @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    private val maxEntries = 260
+    // Bounded to 120 icons (~4MB max at 96x96) to keep RAM ultra-low on budget devices
+    private val maxEntries = 120
     private val cache = object : LruCache<String, ImageBitmap>(maxEntries) {}
+    // Limit parallel icon decoding to 2 threads so scrolling never starves the UI/render thread
+    private val iconDispatcher = Dispatchers.IO.limitedParallelism(2)
 
     @Volatile
     private var activeIconPackPackage: String = ""
@@ -99,11 +104,11 @@ class AppIconCache @Inject constructor(
         userHandle: UserHandle,
         customIconPackage: String? = null,
         customIconDrawable: String? = null,
-        targetSizePx: Int = 128
+        targetSizePx: Int = 96
     ): ImageBitmap? {
         cache.get(cacheKey)?.let { return it }
 
-        return withContext(Dispatchers.IO) {
+        return withContext(iconDispatcher) {
             cache.get(cacheKey)?.let { return@withContext it }
 
             val drawable: Drawable? = loadCustomDrawable(customIconPackage, customIconDrawable)
