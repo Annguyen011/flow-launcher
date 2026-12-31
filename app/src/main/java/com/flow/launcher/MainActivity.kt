@@ -250,7 +250,11 @@ class MainActivity : AppCompatActivity() {
                                 onCycleFocusProfile = viewModel::cycleFocusProfile,
                                 onOpenRecents = viewModel::openRecentsPreferred,
                                 onOpenNotificationCenter = { showNotificationCenter = true },
-                                onDismissNotification = viewModel::dismissNotification
+                                onDismissNotification = viewModel::dismissNotification,
+                                onReorderHomeCards = { newOrder ->
+                                    viewModel.updateSettings { it.copy(homeCardOrder = newOrder) }
+                                },
+                                onReorderFavorites = viewModel::reorderFavorites
                             )
                         }
 

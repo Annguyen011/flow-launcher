@@ -197,6 +197,7 @@ data class LauncherSettings(
 
     // Home Screen & Smart Home
     val homeAlignment: HomeAlignmentOption = HomeAlignmentOption.BOTTOM_ONE_HANDED,
+    val homeCardOrder: List<String> = DEFAULT_HOME_CARD_ORDER,
     val showClock: Boolean = true,
     val clockStyle: ClockStyleOption = ClockStyleOption.DIGITAL_MINIMAL,
     val use24HourClock: Boolean = true,
@@ -283,10 +284,19 @@ data class LauncherSettings(
     }
 
     /**
+     * Returns a clean, complete ordered list of Home Screen card IDs.
+     */
+    fun normalizedHomeCardOrder(): List<String> {
+        val valid = homeCardOrder.filter { it in DEFAULT_HOME_CARD_ORDER }.distinct()
+        return valid + DEFAULT_HOME_CARD_ORDER.filterNot { it in valid }
+    }
+
+    /**
      * Clamps all numeric & coordinate fields to safe bounds (used during Backup Restore validation).
      */
     fun sanitized(): LauncherSettings = copy(
         customTheme = customTheme.sanitized(),
+        homeCardOrder = normalizedHomeCardOrder(),
         iconSizeDp = iconSizeDp.coerceIn(24, 60),
         fontScale = fontScale.coerceIn(0.8f, 1.4f),
         appSpacingDp = appSpacingDp.coerceIn(2, 28),
@@ -299,4 +309,22 @@ data class LauncherSettings(
         weatherLon = weatherLon.takeIf { it.isFinite() }?.coerceIn(-180.0, 180.0) ?: 106.6297,
         iconPackPackage = iconPackPackage.trim().take(128)
     )
+
+    companion object {
+        const val CARD_CLOCK = "CLOCK"
+        const val CARD_SMART = "SMART"
+        const val CARD_WIDGETS = "WIDGETS"
+        const val CARD_FOLDERS = "FOLDERS"
+        const val CARD_FAVORITES = "FAVORITES"
+        const val CARD_RECENTS = "RECENTS"
+
+        val DEFAULT_HOME_CARD_ORDER = listOf(
+            CARD_CLOCK,
+            CARD_SMART,
+            CARD_WIDGETS,
+            CARD_FOLDERS,
+            CARD_FAVORITES,
+            CARD_RECENTS
+        )
+    }
 }

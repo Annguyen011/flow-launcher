@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +112,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FlowClockHeader(
     settings: LauncherSettings,
@@ -121,6 +124,7 @@ fun FlowClockHeader(
     onMediaNext: () -> Unit,
     onMediaPrev: () -> Unit,
     onClockClick: () -> Unit,
+    onClockLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
@@ -177,7 +181,7 @@ fun FlowClockHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = FlowSpacing.lg),
+            .padding(start = FlowSpacing.md, end = FlowSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(FlowSpacing.xs)
     ) {
         if (settings.showClock) {
@@ -187,7 +191,7 @@ fun FlowClockHeader(
                         timeMillis = nowMillis,
                         modifier = Modifier
                             .size(96.dp)
-                            .clickable(onClick = onClockClick)
+                            .combinedClickable(onClick = onClockClick, onLongClick = onClockLongClick)
                     )
                 }
                 ClockStyleOption.DIGITAL_BOLD -> {
@@ -195,7 +199,7 @@ fun FlowClockHeader(
                         text = timeText,
                         style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = flowColors.wallpaperTextPrimary,
-                        modifier = Modifier.clickable(onClick = onClockClick)
+                        modifier = Modifier.combinedClickable(onClick = onClockClick, onLongClick = onClockLongClick)
                     )
                 }
                 ClockStyleOption.DIGITAL_MINIMAL -> {
@@ -203,7 +207,7 @@ fun FlowClockHeader(
                         text = timeText,
                         style = MaterialTheme.typography.displayLarge,
                         color = flowColors.wallpaperTextPrimary,
-                        modifier = Modifier.clickable(onClick = onClockClick)
+                        modifier = Modifier.combinedClickable(onClick = onClockClick, onLongClick = onClockLongClick)
                     )
                 }
             }
