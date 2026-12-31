@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.Button
@@ -72,6 +73,7 @@ fun RecentsDeckScreen(
     iconCache: AppIconCache,
     onOpenApp: (AppItem) -> Unit,
     onDismissRecent: (AppItem) -> Unit,
+    onTogglePinRecent: (AppItem) -> Unit = {},
     onOpenAppInfo: (AppItem) -> Unit,
     onClearAll: () -> Unit,
     onOpenSystemRecents: () -> Unit,
@@ -80,12 +82,8 @@ fun RecentsDeckScreen(
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
-    val recentApps = remember(state.allApps) {
-        state.allApps
-            .filter { it.lastLaunchedAt > 0L && !it.isHidden }
-            .sortedByDescending { it.lastLaunchedAt }
-            .take(12)
-    }
+    // Uses unified Focus-filtered recentApps from LauncherViewModel (P0-5!)
+    val recentApps = state.recentApps
 
     Box(modifier = modifier.fillMaxSize()) {
         if (s.useThemeWallpaper) {
@@ -116,12 +114,12 @@ fun RecentsDeckScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Recent Apps",
+                        text = "Recent App History",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Swipe card up to dismiss · Tap info to force stop",
+                        text = "Swipe up to remove from history · Tap info for Android App Settings",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -165,10 +163,12 @@ fun RecentsDeckScreen(
                         items(recentApps, key = { "recent_card_${it.id}" }) { app ->
                             RecentAppCard(
                                 app = app,
+                                isPinned = app.id in state.pinnedRecentKeys,
                                 state = state,
                                 iconCache = iconCache,
                                 onOpen = { onOpenApp(app) },
                                 onDismiss = { onDismissRecent(app) },
+                                onTogglePin = { onTogglePinRecent(app) },
                                 onAppInfo = { onOpenAppInfo(app) }
                             )
                         }
@@ -206,10 +206,12 @@ fun RecentsDeckScreen(
 @Composable
 private fun RecentAppCard(
     app: AppItem,
+    isPinned: Boolean,
     state: LauncherUiState,
     iconCache: AppIconCache,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
+    onTogglePin: () -> Unit,
     onAppInfo: () -> Unit
 ) {
     val s = state.settings
@@ -284,6 +286,14 @@ private fun RecentAppCard(
                 color = MaterialTheme.colorScheme.primary
             )
             Row {
+                IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) "Unpin" else "Pin",
+                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
                 IconButton(onClick = onAppInfo, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.Info,
@@ -358,7 +368,7 @@ private fun RecentAppCard(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Tap to open · Swipe up to close",
+                text = "Tap to open · Swipe up to remove",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

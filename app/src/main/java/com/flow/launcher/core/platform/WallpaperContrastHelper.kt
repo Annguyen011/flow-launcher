@@ -4,6 +4,7 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
+import androidx.annotation.RequiresApi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ class WallpaperContrastHelper @Inject constructor(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O_MR1)
     private fun updateFromColors(colors: WallpaperColors) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val supportsDarkText = (colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0

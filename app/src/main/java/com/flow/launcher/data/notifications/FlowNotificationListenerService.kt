@@ -1,6 +1,8 @@
 package com.flow.launcher.data.notifications
 
+import android.app.KeyguardManager
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,6 +11,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Bundle
+import android.os.UserManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -24,10 +27,11 @@ import javax.inject.Singleton
 
 /**
  * Privacy-first NotificationListenerService:
- * - Never logs notification content.
- * - Never transmits notification content off-device.
- * - Supports badges, grouped previews, open, dismiss, and direct RemoteInput reply.
- * - Also bridges active MediaSession controls when Notification Access is granted.
+ * - Never logs notification content to Logcat.
+ * - Never persists notification content to disk or transmits it off-device.
+ * - Detects OTP / verification codes & private visibility & locked-device state.
+ * - Separates Personal vs Work Profile notifications cleanly.
+ * - Clears all state immediately when disconnected or permission is revoked.
  */
 class FlowNotificationListenerService : NotificationListenerService() {
 
@@ -53,8 +57,7 @@ class FlowNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        NotificationBridge.setConnected(false)
-        NotificationBridge.updateNotifications(emptyList())
+        NotificationBridge.clearAll()
         detachMediaController()
         if (serviceRef?.get() === this) serviceRef = null
     }
@@ -71,6 +74,10 @@ class FlowNotificationListenerService : NotificationListenerService() {
 
     private fun syncAllNotifications() {
         val active = runCatching { activeNotifications }.getOrNull() ?: return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        val deviceLocked = keyguard?.isDeviceLocked == true
+        val um = getSystemService(UserManager::class.java)
+
         val mapped = active
             .filter { sbn ->
                 val flags = sbn.notification.flags
@@ -85,20 +92,22 @@ class FlowNotificationListenerService : NotificationListenerService() {
                 val replyAction = sbn.notification.actions?.firstOrNull { action ->
                     action.remoteInputs?.isNotEmpty() == true && action.actionIntent != null
                 }
-                val isSensitive = sbn.notification.visibility == Notification.VISIBILITY_PRIVATE ||
+                val isPrivateVis = sbn.notification.visibility == Notification.VISIBILITY_PRIVATE ||
                     sbn.notification.visibility == Notification.VISIBILITY_SECRET
+                val looksLikeOtp = NotificationPrivacyFilter.containsSensitiveOtp(title, text)
+                val userSerial = um?.getSerialNumberForUser(sbn.user) ?: 0L
 
                 LauncherNotification(
-                    key = sbn.key,
+                    key = "${sbn.key}#$userSerial",
                     packageName = sbn.packageName,
-                    title = title,
-                    text = text,
+                    title = if (deviceLocked) "" else title,
+                    text = if (deviceLocked) "" else text,
                     timestamp = sbn.postTime,
                     isClearable = sbn.isClearable,
                     contentIntent = sbn.notification.contentIntent,
                     replyActionIntent = replyAction?.actionIntent,
                     remoteInput = replyAction?.remoteInputs?.firstOrNull(),
-                    isSensitive = isSensitive
+                    isSensitive = isPrivateVis || looksLikeOtp || deviceLocked
                 )
             }
             .sortedByDescending { it.timestamp }
@@ -148,8 +157,9 @@ class FlowNotificationListenerService : NotificationListenerService() {
         )
     }
 
-    fun dismissNotification(key: String) {
-        runCatching { cancelNotification(key) }
+    fun dismissNotification(compositeKey: String) {
+        val rawKey = compositeKey.substringBeforeLast('#')
+        runCatching { cancelNotification(rawKey) }
     }
 
     fun mediaPlayPause() {
@@ -174,6 +184,20 @@ class FlowNotificationListenerService : NotificationListenerService() {
     }
 }
 
+object NotificationPrivacyFilter {
+    private val OTP_DIGITS = Regex("\\b\\d{4,8}\\b")
+    private val SENSITIVE_KEYWORDS = listOf(
+        "otp", "code", "verify", "verification", "passcode", "pin", "2fa",
+        "mã xác", "xác thực", "xác nhận", "mật khẩu", "password", "banking"
+    )
+
+    fun containsSensitiveOtp(title: String, text: String): Boolean {
+        val combined = "$title $text".lowercase()
+        if (!OTP_DIGITS.containsMatchIn(combined)) return false
+        return SENSITIVE_KEYWORDS.any { combined.contains(it) }
+    }
+}
+
 object NotificationBridge {
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -195,6 +219,12 @@ object NotificationBridge {
     fun updateMediaState(state: MediaPlaybackState) {
         _mediaState.value = state
     }
+
+    fun clearAll() {
+        _isConnected.value = false
+        _notifications.value = emptyList()
+        _mediaState.value = MediaPlaybackState()
+    }
 }
 
 @Singleton
@@ -206,8 +236,12 @@ class NotificationRepository @Inject constructor(
     val isListenerConnected: StateFlow<Boolean> = NotificationBridge.isConnected
 
     fun hasNotificationAccess(): Boolean {
-        return NotificationManagerCompat.getEnabledListenerPackages(context)
+        val granted = NotificationManagerCompat.getEnabledListenerPackages(context)
             .contains(context.packageName)
+        if (!granted) {
+            NotificationBridge.clearAll()
+        }
+        return granted
     }
 
     fun createNotificationAccessIntent(): Intent =
@@ -216,10 +250,15 @@ class NotificationRepository @Inject constructor(
         }
 
     fun openNotification(notification: LauncherNotification): Boolean {
-        return runCatching {
-            notification.contentIntent?.send()
+        val pi = notification.contentIntent ?: return false
+        return try {
+            pi.send()
             true
-        }.getOrDefault(false)
+        } catch (_: PendingIntent.CanceledException) {
+            false
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun dismissNotification(notification: LauncherNotification) {
@@ -231,7 +270,7 @@ class NotificationRepository @Inject constructor(
         val actionIntent = notification.replyActionIntent ?: return false
         val remoteInput = notification.remoteInput ?: return false
         if (replyText.isBlank()) return false
-        return runCatching {
+        return try {
             val fillIn = Intent()
             val bundle = Bundle().apply {
                 putCharSequence(remoteInput.resultKey, replyText.trim())
@@ -239,7 +278,11 @@ class NotificationRepository @Inject constructor(
             android.app.RemoteInput.addResultsToIntent(arrayOf(remoteInput), fillIn, bundle)
             actionIntent.send(context, 0, fillIn)
             true
-        }.getOrDefault(false)
+        } catch (_: PendingIntent.CanceledException) {
+            false
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun mediaPlayPause() = FlowNotificationListenerService.getInstance()?.mediaPlayPause()

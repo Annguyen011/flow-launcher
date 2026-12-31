@@ -15,10 +15,13 @@ import com.flow.launcher.domain.model.BatteryStatus
 import com.flow.launcher.domain.model.CalendarEventItem
 import com.flow.launcher.domain.model.WeatherData
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -29,6 +32,14 @@ import java.net.URLEncoder
 import java.util.Calendar
 import javax.inject.Inject
 import javax.inject.Singleton
+
+enum class WeatherLoadStatus {
+    IDLE,
+    LOADING,
+    LOADED,
+    OFFLINE_CACHED,
+    ERROR
+}
 
 @Serializable
 private data class OpenMeteoResponse(
@@ -77,6 +88,7 @@ class BuiltInWidgetsRepository @Inject constructor(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val prefs = context.getSharedPreferences("flow_weather_cache", Context.MODE_PRIVATE)
+    private val weatherMutex = Mutex()
 
     private val _batteryStatus = MutableStateFlow(readCurrentBattery())
     val batteryStatus: StateFlow<BatteryStatus> = _batteryStatus.asStateFlow()
@@ -86,6 +98,11 @@ class BuiltInWidgetsRepository @Inject constructor(
 
     private val _weather = MutableStateFlow<WeatherData?>(loadCachedWeather())
     val weather: StateFlow<WeatherData?> = _weather.asStateFlow()
+
+    private val _weatherStatus = MutableStateFlow(
+        if (_weather.value != null) WeatherLoadStatus.OFFLINE_CACHED else WeatherLoadStatus.IDLE
+    )
+    val weatherStatus: StateFlow<WeatherLoadStatus> = _weatherStatus.asStateFlow()
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -171,64 +188,92 @@ class BuiltInWidgetsRepository @Inject constructor(
     }
 
     /**
-     * Fetches current & daily high/low weather from Open-Meteo (free, open, no API key required).
-     * Caches locally and falls back cleanly when offline.
+     * Fetches current & daily high/low weather from Open-Meteo (attribution: Weather data by Open-Meteo.com).
+     * Uses in-flight mutex deduplication, strict coordinate validation, try/finally disconnect, and local caching.
      */
     suspend fun refreshWeather(city: String, lat: Double, lon: Double, force: Boolean = false) =
         withContext(Dispatchers.IO) {
-            val current = _weather.value
-            val cacheAgeMs = System.currentTimeMillis() - (current?.updatedAtMillis ?: 0L)
-            if (!force && current != null && current.city == city && cacheAgeMs < 30 * 60 * 1000L) {
+            if (!isValidCoordinates(lat, lon)) {
+                _weatherStatus.value = WeatherLoadStatus.ERROR
                 return@withContext
             }
-            runCatching {
-                val urlStr =
-                    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                        "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min" +
-                        "&timezone=auto&forecast_days=1"
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    requestMethod = "GET"
+            weatherMutex.withLock {
+                val current = _weather.value
+                val cacheAgeMs = System.currentTimeMillis() - (current?.updatedAtMillis ?: 0L)
+                if (!force && current != null && current.city == city && cacheAgeMs < 30 * 60 * 1000L) {
+                    _weatherStatus.value = WeatherLoadStatus.LOADED
+                    return@withLock
                 }
-                if (conn.responseCode == 200) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val parsed = json.decodeFromString<OpenMeteoResponse>(body)
-                    val temp = parsed.current?.temperature_2m ?: return@runCatching
-                    val code = parsed.current.weather_code
-                    val maxT = parsed.daily?.temperature_2m_max?.firstOrNull() ?: temp
-                    val minT = parsed.daily?.temperature_2m_min?.firstOrNull() ?: temp
-                    val data = WeatherData(
-                        city = city,
-                        temperatureC = temp,
-                        tempMinC = minT,
-                        tempMaxC = maxT,
-                        weatherCode = code,
-                        updatedAtMillis = System.currentTimeMillis()
-                    )
-                    _weather.value = data
-                    saveCachedWeather(data)
+
+                _weatherStatus.value = WeatherLoadStatus.LOADING
+                var conn: HttpURLConnection? = null
+                try {
+                    val urlStr =
+                        "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                            "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min" +
+                            "&timezone=auto&forecast_days=1"
+                    conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 6000
+                        readTimeout = 6000
+                        requestMethod = "GET"
+                    }
+                    if (conn.responseCode == 200) {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val parsed = json.decodeFromString<OpenMeteoResponse>(body)
+                        val temp = parsed.current?.temperature_2m
+                        if (temp != null) {
+                            val code = parsed.current.weather_code
+                            val maxT = parsed.daily?.temperature_2m_max?.firstOrNull() ?: temp
+                            val minT = parsed.daily?.temperature_2m_min?.firstOrNull() ?: temp
+                            val data = WeatherData(
+                                city = city,
+                                temperatureC = temp,
+                                tempMinC = minT,
+                                tempMaxC = maxT,
+                                weatherCode = code,
+                                updatedAtMillis = System.currentTimeMillis()
+                            )
+                            _weather.value = data
+                            saveCachedWeather(data)
+                            _weatherStatus.value = WeatherLoadStatus.LOADED
+                        } else {
+                            _weatherStatus.value = WeatherLoadStatus.ERROR
+                        }
+                    } else {
+                        _weatherStatus.value = if (_weather.value != null) WeatherLoadStatus.OFFLINE_CACHED else WeatherLoadStatus.ERROR
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    _weatherStatus.value = if (_weather.value != null) WeatherLoadStatus.OFFLINE_CACHED else WeatherLoadStatus.ERROR
+                } finally {
+                    conn?.disconnect()
                 }
-                conn.disconnect()
             }
         }
 
     suspend fun searchCity(query: String): List<GeocodingResult> = withContext(Dispatchers.IO) {
         if (query.trim().length < 2) return@withContext emptyList()
-        runCatching {
+        var conn: HttpURLConnection? = null
+        try {
             val encoded = URLEncoder.encode(query.trim(), "UTF-8")
             val urlStr = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5&language=en&format=json"
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
             }
-            val list = if (conn.responseCode == 200) {
+            if (conn.responseCode == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 json.decodeFromString<GeocodingResponse>(body).results
+                    .filter { isValidCoordinates(it.latitude, it.longitude) }
             } else emptyList()
-            conn.disconnect()
-            list
-        }.getOrDefault(emptyList())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun saveCachedWeather(data: WeatherData) {
@@ -252,6 +297,11 @@ class BuiltInWidgetsRepository @Inject constructor(
     }
 
     companion object {
+        const val WEATHER_ATTRIBUTION = "Weather data by Open-Meteo.com"
+
+        fun isValidCoordinates(lat: Double, lon: Double): Boolean =
+            lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0
+
         fun weatherCodeLabel(code: Int, isVietnamese: Boolean): String = when (code) {
             0 -> if (isVietnamese) "Trời quang" else "Clear"
             1, 2, 3 -> if (isVietnamese) "Ít mây" else "Partly cloudy"

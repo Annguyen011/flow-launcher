@@ -1,7 +1,9 @@
 package com.flow.launcher.feature.settings
 
 import android.app.WallpaperManager
+import android.graphics.BitmapFactory
 import android.widget.Toast
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -122,11 +124,13 @@ import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.AppViewLayoutOption
 import com.flow.launcher.core.preferences.ClockStyleOption
+import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.FontFamilyOption
 import com.flow.launcher.core.preferences.GestureAction
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.core.preferences.HomeAlignmentOption
 import com.flow.launcher.core.preferences.IconShapeOption
+import com.flow.launcher.core.preferences.SmartIconStyle
 import com.flow.launcher.feature.home.LauncherUiState
 import com.flow.launcher.feature.home.LauncherViewModel
 
@@ -353,11 +357,27 @@ fun SettingsScreen(
                             ToggleRow(Icons.Outlined.AutoAwesome, t("Biểu tượng Custom theo Theme", "Custom Theme Icons"), s.useThemeIcons) { v ->
                                 viewModel.updateSettings { it.copy(useThemeIcons = v) }
                             }
+                            if (s.useThemeIcons) {
+                                HairlineDivider()
+                                PickerRow(Icons.Outlined.Palette, t("Phong cách Icon (Smart Engine)", "Smart Icon Style"), s.smartIconStyle.prettyName()) {
+                                    activePicker = PickerSheetState(
+                                        title = t("Phong cách Icon", "Smart Icon Style"),
+                                        selectedLabel = s.smartIconStyle.prettyName(),
+                                        options = SmartIconStyle.entries.map { opt ->
+                                            opt.prettyName() to { viewModel.updateSettings { it.copy(smartIconStyle = opt) } }
+                                        }
+                                    )
+                                }
+                            }
                             HairlineDivider()
                             ActionRow(Icons.Outlined.Image, t("Đặt làm hình nền hệ thống", "Set as System Wallpaper"), t("Áp dụng", "Apply")) {
                                 runCatching {
-                                    WallpaperManager.getInstance(context).setResource(s.themePreset.wallpaperResId())
-                                    Toast.makeText(context, t("Đã cập nhật hình nền", "Wallpaper applied"), Toast.LENGTH_SHORT).show()
+                                    val bmp = BitmapFactory.decodeResource(context.resources, s.themePreset.wallpaperResId())
+                                    if (bmp != null) {
+                                        WallpaperManager.getInstance(context).setBitmap(bmp)
+                                        bmp.recycle()
+                                        Toast.makeText(context, t("Đã cập nhật hình nền", "Wallpaper applied"), Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
                             HairlineDivider()
@@ -435,7 +455,7 @@ fun SettingsScreen(
                                 viewModel.updateSettings { it.copy(iconSizeDp = v.toInt()) }
                             }
                             HairlineDivider()
-                            SliderRow(Icons.Outlined.FormatSize, t("Cỡ chữ", "Font Scale"), "${String.format("%.1f", s.fontScale)}x", s.fontScale, 0.85f..1.25f) { v ->
+                            SliderRow(Icons.Outlined.FormatSize, t("Cỡ chữ", "Font Scale"), "${String.format(Locale.US, "%.1f", s.fontScale)}x", s.fontScale, 0.85f..1.25f) { v ->
                                 viewModel.updateSettings { it.copy(fontScale = v) }
                             }
                             HairlineDivider()
@@ -842,6 +862,20 @@ fun SettingsScreen(
                                 viewModel.updateSettings { it.copy(focusModeEnabled = v) }
                             }
                             HairlineDivider()
+                            PickerRow(Icons.Outlined.AutoAwesome, t("Hồ sơ tập trung (Học/Làm/Ngủ)", "Focus Profile"), s.focusProfile.prettyName(isVi)) {
+                                activePicker = PickerSheetState(
+                                    title = t("Chọn chế độ tập trung", "Choose Focus Profile"),
+                                    selectedLabel = s.focusProfile.prettyName(isVi),
+                                    options = FocusProfileMode.entries.map { opt ->
+                                        opt.prettyName(isVi) to { viewModel.updateSettings { it.copy(focusProfile = opt) } }
+                                    }
+                                )
+                            }
+                            HairlineDivider()
+                            ToggleRow(Icons.Outlined.Schedule, t("Đề xuất thông minh theo giờ", "Smart Time Suggestions"), s.smartTimeSuggestions) { v ->
+                                viewModel.updateSettings { it.copy(smartTimeSuggestions = v) }
+                            }
+                            HairlineDivider()
                             ToggleRow(Icons.Outlined.Timer, t("Nhắc nhở giới hạn thời gian", "Daily Goal Reminders"), s.showUsageReminders) { v ->
                                 viewModel.updateSettings { it.copy(showUsageReminders = v) }
                             }
@@ -1241,6 +1275,21 @@ private fun IconShapeOption.prettyName(): String = when (this) {
     IconShapeOption.CIRCLE -> "Circle"
     IconShapeOption.SQUIRCLE -> "Squircle"
     IconShapeOption.ROUNDED_SQUARE -> "Rounded"
+}
+
+private fun SmartIconStyle.prettyName(): String = when (this) {
+    SmartIconStyle.GLASS -> "Glass"
+    SmartIconStyle.MONOCHROME -> "Monochrome"
+    SmartIconStyle.OUTLINE -> "Outline"
+    SmartIconStyle.MATERIAL_YOU -> "Material You"
+}
+
+private fun FocusProfileMode.prettyName(isVi: Boolean = false): String = when (this) {
+    FocusProfileMode.OFF -> if (isVi) "Tắt" else "Off"
+    FocusProfileMode.STUDY -> if (isVi) "Học tập (Nordic)" else "Study (Nordic)"
+    FocusProfileMode.WORK -> if (isVi) "Làm việc (Lucian)" else "Work (Lucian)"
+    FocusProfileMode.LEISURE -> if (isVi) "Giải trí" else "Leisure"
+    FocusProfileMode.SLEEP -> if (isVi) "Ngủ (AMOLED)" else "Sleep (AMOLED)"
 }
 
 private fun FontFamilyOption.prettyName(): String = when (this) {

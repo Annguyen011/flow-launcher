@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flow.launcher.core.preferences.FlowThemePreset
+import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.FontFamilyOption
 import com.flow.launcher.core.preferences.IconShapeOption
 import com.flow.launcher.core.preferences.LauncherSettings
@@ -393,9 +394,18 @@ fun FlowLauncherTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val accent = Color(settings.accentColorHex)
-    val isLightPreset = settings.themePreset == FlowThemePreset.SNOW_WHITE ||
-        settings.themePreset == FlowThemePreset.PAPER_SEPIA
+    val effectivePreset = when (settings.focusProfile) {
+        FocusProfileMode.STUDY -> FlowThemePreset.NORDIC
+        FocusProfileMode.WORK -> FlowThemePreset.LUCIAN_LAB
+        FocusProfileMode.SLEEP -> FlowThemePreset.PURE_BLACK
+        FocusProfileMode.LEISURE, FocusProfileMode.OFF -> settings.themePreset
+    }
+    val accent = Color(if (settings.useCustomTheme) settings.customTheme.accentHex else settings.accentColorHex)
+    val isLightPreset = if (settings.useCustomTheme) {
+        settings.customTheme.isLight
+    } else {
+        effectivePreset == FlowThemePreset.SNOW_WHITE || effectivePreset == FlowThemePreset.PAPER_SEPIA
+    }
 
     val dynamicDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         dynamicDarkColorScheme(context)
@@ -404,14 +414,37 @@ fun FlowLauncherTheme(
         dynamicLightColorScheme(context)
     } else null
 
-    val (colorScheme, baseExt) = buildColorScheme(
-        preset = settings.themePreset,
-        accent = accent,
-        useDynamic = settings.useDynamicColor,
-        isSystemDark = !isLightPreset,
-        dynamicDark = dynamicDark,
-        dynamicLight = dynamicLight
-    )
+    val (colorScheme, baseExt) = if (settings.useCustomTheme) {
+        val ct = settings.customTheme
+        if (ct.isLight) {
+            highContrastLightScheme(
+                bg = Color(ct.backgroundHex),
+                surface = Color(ct.surfaceHex),
+                surfaceVariant = Color(ct.surfaceHex),
+                primary = Color(ct.accentHex),
+                secondary = Color(ct.accentHex).copy(alpha = 0.8f),
+                text = Color(ct.textHex)
+            )
+        } else {
+            highContrastDarkScheme(
+                bg = Color(ct.backgroundHex),
+                surface = Color(ct.surfaceHex),
+                surfaceVariant = Color(ct.surfaceHex),
+                primary = Color(ct.accentHex),
+                secondary = Color(ct.accentHex).copy(alpha = 0.8f),
+                text = Color(ct.textHex)
+            )
+        }
+    } else {
+        buildColorScheme(
+            preset = effectivePreset,
+            accent = accent,
+            useDynamic = settings.useDynamicColor,
+            isSystemDark = !isLightPreset,
+            dynamicDark = dynamicDark,
+            dynamicLight = dynamicLight
+        )
+    }
 
     val adaptedExt = if ((!wallpaperDark || settings.useThemeWallpaper) && isLightPreset) {
         baseExt.copy(

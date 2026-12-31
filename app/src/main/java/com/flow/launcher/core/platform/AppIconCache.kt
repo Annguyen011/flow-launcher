@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.IconShapeOption
+import com.flow.launcher.core.preferences.SmartIconStyle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,6 +75,9 @@ class AppIconCache @Inject constructor(
     @Volatile
     private var useThemeIcons: Boolean = true
 
+    @Volatile
+    private var activeIconStyle: SmartIconStyle = SmartIconStyle.GLASS
+
     fun getCached(key: String): ImageBitmap? = composeCache.get(key)
 
     fun getCachedBitmap(key: String): Bitmap? = bitmapCache.get(key)
@@ -85,11 +89,25 @@ class AppIconCache @Inject constructor(
         }
     }
 
-    fun setThemeStyle(preset: FlowThemePreset, enabled: Boolean) {
-        if (activeThemePreset != preset || useThemeIcons != enabled) {
+    fun setThemeStyle(
+        preset: FlowThemePreset,
+        enabled: Boolean,
+        style: SmartIconStyle = activeIconStyle
+    ) {
+        if (activeThemePreset != preset || useThemeIcons != enabled || activeIconStyle != style) {
             activeThemePreset = preset
             useThemeIcons = enabled
+            activeIconStyle = style
             clear()
+        }
+    }
+
+    fun onTrimMemory(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            clear()
+        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            bitmapCache.trimToSize(64)
+            composeCache.trimToSize(64)
         }
     }
 
@@ -344,12 +362,19 @@ class AppIconCache @Inject constructor(
         val rect = RectF(1f, 1f, sizePx - 1f, sizePx - 1f)
         val shapePath = buildShapePath(rect, sizePx)
 
-        // 1. Draw themed custom icon background
+        // 1. Draw themed custom icon background according to SmartIconStyle
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.bgColor
+            color = when (activeIconStyle) {
+                SmartIconStyle.GLASS -> palette.bgColor
+                SmartIconStyle.MONOCHROME -> Color.TRANSPARENT
+                SmartIconStyle.OUTLINE -> Color.argb(38, Color.red(palette.bgColor), Color.green(palette.bgColor), Color.blue(palette.bgColor))
+                SmartIconStyle.MATERIAL_YOU -> Color.argb(235, Color.red(palette.borderColor), Color.green(palette.borderColor), Color.blue(palette.borderColor))
+            }
             style = Paint.Style.FILL
         }
-        canvas.drawPath(shapePath, bgPaint)
+        if (activeIconStyle != SmartIconStyle.MONOCHROME) {
+            canvas.drawPath(shapePath, bgPaint)
+        }
 
         // 2. Extract best foreground glyph layer (Android 13+ monochrome > Adaptive foreground > legacy)
         val save = canvas.save()
@@ -418,13 +443,19 @@ class AppIconCache @Inject constructor(
         }
         canvas.restoreToCount(save)
 
-        // 3. Draw crisp Lucian.lab hairline border
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.borderColor
-            style = Paint.Style.STROKE
-            strokeWidth = (sizePx * 0.028f).coerceAtLeast(1.5f)
+        // 3. Draw border according to SmartIconStyle
+        if (activeIconStyle == SmartIconStyle.GLASS || activeIconStyle == SmartIconStyle.OUTLINE) {
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (activeIconStyle == SmartIconStyle.OUTLINE) palette.glyphTint else palette.borderColor
+                style = Paint.Style.STROKE
+                strokeWidth = if (activeIconStyle == SmartIconStyle.OUTLINE) {
+                    (sizePx * 0.045f).coerceAtLeast(2f)
+                } else {
+                    (sizePx * 0.028f).coerceAtLeast(1.5f)
+                }
+            }
+            canvas.drawPath(shapePath, borderPaint)
         }
-        canvas.drawPath(shapePath, borderPaint)
 
         return out
     }

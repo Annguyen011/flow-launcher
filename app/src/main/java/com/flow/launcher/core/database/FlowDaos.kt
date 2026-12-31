@@ -48,6 +48,23 @@ interface AppCustomizationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<AppCustomizationEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(entity: AppCustomizationEntity): Long
+
+    /**
+     * Atomic launch count increment to avoid read-modify-write race conditions.
+     */
+    @Query(
+        "UPDATE app_customizations SET launchCount = launchCount + 1, lastLaunchedAt = :timestamp WHERE appKey = :appKey"
+    )
+    suspend fun incrementLaunchCount(appKey: String, timestamp: Long)
+
+    @Transaction
+    suspend fun recordSuccessfulLaunch(appKey: String, timestamp: Long) {
+        insertIfAbsent(AppCustomizationEntity(appKey = appKey))
+        incrementLaunchCount(appKey, timestamp)
+    }
+
     @Query("DELETE FROM app_customizations")
     suspend fun clearAll()
 }
@@ -132,9 +149,51 @@ interface UsageGoalDao {
     @Query("SELECT * FROM usage_goals")
     fun observeAll(): Flow<List<UsageGoalEntity>>
 
+    @Query("SELECT * FROM usage_goals")
+    suspend fun getAll(): List<UsageGoalEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: UsageGoalEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<UsageGoalEntity>)
+
     @Query("DELETE FROM usage_goals WHERE packageName = :packageName")
     suspend fun delete(packageName: String)
+
+    @Query("DELETE FROM usage_goals")
+    suspend fun clearAll()
+}
+
+@Dao
+interface AppTimeHabitDao {
+    @Query("SELECT * FROM app_time_habits WHERE timeBucket = :bucket ORDER BY launchCount DESC LIMIT 6")
+    fun observeTopForBucket(bucket: Int): Flow<List<AppTimeHabitEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(entity: AppTimeHabitEntity): Long
+
+    @Query("UPDATE app_time_habits SET launchCount = launchCount + 1 WHERE appKey = :appKey AND timeBucket = :bucket")
+    suspend fun increment(appKey: String, bucket: Int)
+
+    @Transaction
+    suspend fun recordHabit(appKey: String, bucket: Int) {
+        insertIfAbsent(AppTimeHabitEntity(appKey = appKey, timeBucket = bucket, launchCount = 0))
+        increment(appKey, bucket)
+    }
+}
+
+@Dao
+interface PinnedRecentDao {
+    @Query("SELECT * FROM pinned_recents ORDER BY pinnedAt DESC")
+    fun observeAll(): Flow<List<PinnedRecentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun pin(entity: PinnedRecentEntity)
+
+    @Query("DELETE FROM pinned_recents WHERE appKey = :appKey")
+    suspend fun unpin(appKey: String)
+
+    @Query("DELETE FROM pinned_recents")
+    suspend fun clearAll()
 }

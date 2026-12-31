@@ -43,24 +43,16 @@ object VietnameseTextUtils {
      */
     fun normalize(input: String): String {
         if (input.isEmpty()) return ""
-        var allAscii = true
+        val sb = StringBuilder(input.length)
         for (i in input.indices) {
-            if (input[i].code >= 128) {
-                allAscii = false
-                break
-            }
-        }
-        if (allAscii) return input.lowercase().trim()
-
-        val replaced = input
-            .replace('đ', 'd')
-            .replace('Đ', 'D')
-        val decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD)
-        val sb = StringBuilder(decomposed.length)
-        for (i in decomposed.indices) {
-            val ch = decomposed[i]
-            if (Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
+            val ch = input[i]
+            if (ch.code < 128) {
                 sb.append(ch.lowercaseChar())
+            } else {
+                val folded = foldVietnameseChar(ch)
+                if (folded != ch || Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
+                    sb.append(folded)
+                }
             }
         }
         return sb.toString().trim()
@@ -164,9 +156,8 @@ object VietnameseTextUtils {
         // 2. Prefix match on full label
         if (normLabel.startsWith(q)) return 850 + usageBoost
 
-        // 3. Word-start prefix match (e.g. "dat" in "cai dat")
-        val words = normLabel.split(WORD_SPLIT)
-        if (words.any { it.startsWith(q) }) return 750 + usageBoost
+        // 3. Word-start prefix match (zero-allocation scan, e.g. "dat" in "cai dat")
+        if (hasWordStartingWith(normLabel, q)) return 750 + usageBoost
 
         // 4. Acronym match (e.g. "yt" -> YouTube, "cd" -> Cai dat, "gm" -> Google Maps)
         val acronym = extractAcronym(label)
@@ -188,9 +179,10 @@ object VietnameseTextUtils {
         val subseqScore = subsequenceScore(q, normLabel)
         if (subseqScore > 0) return subseqScore + usageBoost
 
-        // 9. Small Levenshtein typo tolerance for queries >= 3 chars
-        if (q.length >= 3) {
+        // 9. Small Levenshtein typo tolerance for single-token queries >= 3 chars
+        if (q.length >= 3 && !q.contains(' ')) {
             val maxDist = if (q.length >= 5) 2 else 1
+            val words = normLabel.split(WORD_SPLIT)
             for (word in words) {
                 if (word.length >= 3) {
                     val candidate = word.take(q.length + 1)
@@ -204,6 +196,21 @@ object VietnameseTextUtils {
         }
 
         return 0
+    }
+
+    private fun hasWordStartingWith(text: String, prefix: String): Boolean {
+        var atWordStart = true
+        for (i in text.indices) {
+            val ch = text[i]
+            val isSep = ch == ' ' || ch == '.' || ch == '_' || ch == '-'
+            if (isSep) {
+                atWordStart = true
+            } else if (atWordStart) {
+                if (text.regionMatches(i, prefix, 0, prefix.length)) return true
+                atWordStart = false
+            }
+        }
+        return false
     }
 
     private fun subsequenceScore(query: String, target: String): Int {

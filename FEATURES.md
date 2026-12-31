@@ -1,29 +1,31 @@
-# Flow Launcher — Features
+# Flow Launcher — Features (v1.1.0)
 
-## Phase 1 — Core Launcher
-- Real Android Home Launcher (`ACTION_MAIN`, `CATEGORY_HOME`, `CATEGORY_DEFAULT`).
-- Official default launcher prompt (`RoleManager.ROLE_HOME` / `ACTION_HOME_SETTINGS`).
-- Real installed app discovery across Personal & Work profiles (`LauncherApps` + `UserManager`) with live install/update/uninstall tracking.
-- Minimalist one-handed Home Screen with transparent wallpaper, auto-contrast scrim, clock, date, battery, favorites, folders, and quick access bar.
-- Vertical Alphabet Navigation scrubber (`#`, `A–Z`) with Vietnamese diacritic bucketing, left/right handedness, sensitivity control, haptic feedback, and overlay letter bubble.
-- Instant local search: Vietnamese diacritic-insensitive, acronyms (`fb`, `yt`, `cai dat`), fuzzy subsequence & typo tolerance, launch-frequency priority, and optional local search history.
-- Room + DataStore persistence across reboots and process death.
+## Core Launcher & Stability
+- **Real Android Home Launcher**: `ACTION_MAIN`, `CATEGORY_HOME`, `CATEGORY_DEFAULT`, `RoleManager.ROLE_HOME` (API 29+) with `ACTION_HOME_SETTINGS` fallback (API 26–28).
+- **Work-Profile-Safe App Launching**: `LauncherApps` + `UserManager` isolation, typed error handling (`SecurityException`, disabled activity, uninstalled app), and atomic SQLite launch counters.
+- **Non-Destructive Persistence**: Room DB v2 with explicit `MIGRATION_1_2` and exported schemas + DataStore preferences with range sanitization.
+- **Safe Backup & Restore**: 1.5 MB stream-bounded JSON import/export via Storage Access Framework, backup preview dialog, **Replace** or **Merge** modes, automatic pre-restore safety backup, cross-device user serial remapping, and atomic Room transaction + DataStore rollback.
 
-## Phase 2 — Personalization
-- 5 original themes (**Pure Black**, **Snow White**, **Graphite**, **Forest**, **Ocean**) + **Material You** (Dynamic Color on Android 12+) + custom accent color swatches + live preview.
-- Icon size, icon shape (System, Circle, Squircle, Rounded Square), font family (Sans, Serif, Monospace), font scale, app spacing, text-only mode, ultra-minimal mode, and third-party Icon Pack (`appfilter.xml`) support.
-- App Context Menu: Open, Add/Remove Favorite, Rename, Add to Folder, Mark as Distracting, Hide, App Info, Uninstall via Android, App Shortcuts, and inline app notifications.
-- Pop-up Folders & Quick Access Panel bottom sheets.
-- Configurable Gestures: Swipe Up, Swipe Down, Swipe Left, Swipe Right, Double Tap, Long Press Home.
-- Searchable 15-category Settings screen and 7-step skippable Onboarding.
+## Home Screen, Navigation & Search
+- **One-Handed Minimalist Home**: System wallpaper with automatic contrast adaptation, customizable clock (Digital Minimal, Digital Bold, Analog, 12h/24h, optional seconds), date, battery, system stats HUD, calendar, weather, music, folders, and favorites.
+- **Smart Home Screen (On-Device)**: Learns launch habits by 4 time buckets (Morning, Workday, Evening, Night) 100% offline and surfaces contextual app suggestions.
+- **Ultra-Smooth Alphabet Navigation**: Native `RecyclerView` app list + left/right-handed vertical scrubber (`#`, `A–Z`) with Vietnamese diacritic bucketing, overlay bubble, and haptic feedback.
+- **Universal Search 2.0**:
+  - Instant offline Vietnamese diacritic-insensitive search (`cai dat` → Cài đặt), acronyms (`fb`, `yt`), fuzzy subsequence + typo tolerance, and launch-frequency ranking.
+  - **Quick Calculator**: Live safe math evaluation directly in the search bar (e.g., `125000 * 3 + 50000`).
+  - **Settings Quick Jump**: Jump directly to Settings sections from search.
 
-## Phase 3 — Advanced Features
-- `NotificationListenerService`: unread badges, inline previews, open, dismiss, `RemoteInput` direct reply, sensitive content hiding.
-- `AppWidgetHost`: real Android widget picker, bind & configure flows, height resizing, and swipeable Widget Stacks.
-- Built-in Widgets: Clock (Digital Minimal, Digital Bold, Analog, 12h/24h), Calendar (`CalendarContract`, opt-in), Weather (Open-Meteo free API with city search & offline cache), Battery, and Music (`MediaSession` Play/Pause/Next/Previous).
-- Backup & Restore: Schema-versioned JSON export/import via Storage Access Framework (excluding notification content and secrets).
+## Customization, Themes & Icons
+- **5 Curated Themes + Theme Studio**: **Lucian Lab**, **Pure AMOLED**, **Nordic Frost**, **Tokyo Night**, and **Snow White**, plus custom theme color controls and custom wallpapers.
+- **Smart Icon Engine**: Uniform icon styling across all apps — **Original**, **Glass**, **Monochrome**, **Outline**, and **Material You** — alongside third-party Icon Pack (`appfilter.xml`) support, icon shapes, text-only mode, and low-memory cache trimming.
 
-## Phase 4 — Production Quality
-- Digital Wellbeing: Opt-in `UsageStatsManager` daily usage stats, per-app daily time goals with reminders, and Focus Mode.
-- Vietnamese & English localization with runtime language switching.
-- Unit tests, Android Lint, R8/ProGuard release minification, and full documentation.
+## Focus Mode, Recents & Notifications
+- **Unified Focus Mode & Profiles**: Choose **Off**, **Study**, **Work**, **Leisure**, or **Sleep** profiles with dedicated theme adaptations. Consistently hides distracting apps across Home, All Apps, Search, Suggestions, Recents, and Folders, with an optional confirmation dialog if you intentionally need to open one.
+- **Recents Deck 2.0**: Theme-matched Recent App History with app pinning, swipe-to-remove from history, and honest copy distinguishing launcher history from Android System Recents.
+- **Privacy-First Notifications**: `NotificationListenerService` with unread badges, inline previews, dismiss, and `RemoteInput` direct reply. **Default-on** sensitive/OTP/lockscreen redaction, Work/Personal profile separation, zero logging, and instant cleanup when access is revoked.
+
+## Widgets, Gestures & Wellbeing
+- **Real `AppWidgetHost` + Widget Stacks**: `SavedStateHandle`-backed bind/configure lifecycle, height resizing, swipeable Widget Stacks, and orphaned widget ID cleanup.
+- **Built-in Widgets**: Clock, Calendar (`CalendarContract` opt-in), Weather (Open-Meteo with `Mutex` dedupe, debounced city search, offline cache, attribution), Battery, and Music (`MediaSession`).
+- **Digital Wellbeing**: Opt-in `UsageStatsManager` with 5-minute TTL cache, day/timezone rollover, daily usage stats, and per-app time goals.
+- **Configurable Gestures & Bilingual UI**: Swipe Up/Down/Left/Right, Double Tap, Long Press, optional Lock Screen Accessibility Service, and Vietnamese/English localization.

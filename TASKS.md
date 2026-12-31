@@ -1,43 +1,21 @@
-# Flow Launcher — Development Checklist
+# Flow Launcher — v1.1.0 Upgrade & Production Checklist
 
-## Environment & Setup
-- [x] Workspace inspection
-- [x] JDK 17 + Android SDK (API 35) + ADB setup
-- [x] Gradle Wrapper initialization
-- [x] Git repository initialization
-
-## Phase 1 — Core Launcher
-- [x] AndroidManifest.xml with `ACTION_MAIN`, `CATEGORY_HOME`, `CATEGORY_DEFAULT`, package visibility
-- [x] Core platform helpers: `LauncherApps` wrapper, `RoleManager.ROLE_HOME` default launcher helper, icon `LruCache`
-- [x] Room Database (`AppCustomizationEntity`, `FavoriteAppEntity`, `FolderEntity`, `FolderAppEntity`, `WidgetSlotEntity`, `SearchHistoryEntity`, `UsageGoalEntity`)
-- [x] Preferences DataStore (`LauncherSettings`)
-- [x] Vietnamese & English string resources (`values/strings.xml`, `values-vi/strings.xml`)
-- [x] Home Screen: minimalist one-handed layout, transparent wallpaper background, auto-contrast scrim/text, clock/date/battery/favorites/quick-access
-- [x] Alphabet Navigation: vertical scrubber, left/right-handed placement, Vietnamese diacritic normalization, haptic feedback, real-time scroll, overlay bubble
-- [x] Application Search: local instant search, Vietnamese diacritic-insensitive, acronym (`fb`, `yt`, `cai dat`), fuzzy matching, usage priority, optional history
-- [x] Default Home App selection & Onboarding flow
-- [x] Phase 1 Build & Unit Tests
-
-## Phase 2 — Personalization
-- [x] Original Design System & 5 Themes: Pure Black, Snow White, Graphite, Forest, Ocean + Material You / Dynamic Color
-- [x] Icon Pack support (third-party `appfilter.xml` loader) + icon shape, size, text-only mode
-- [x] App Context Menu (Open, App Info, Favorite/Unfavorite, Rename, Hide, Add to Folder, Uninstall via Android, App Shortcuts, Inline Notifications)
-- [x] Quick Panels & Pop-up Folders
-- [x] Gesture System (Swipe up/down/left/right, Double tap, Long press -> configurable actions + optional Accessibility Lock Screen)
-- [x] Comprehensive Settings with search bar (15 categories)
-- [x] Phase 2 Build & Unit Tests
-
-## Phase 3 — Advanced Features
-- [x] `NotificationListenerService` (`FlowNotificationListenerService`) — badges, grouped preview, open, dismiss, `RemoteInput` direct reply, hide sensitive content, zero logging/network
-- [x] `AppWidgetHost` integration — picker, bind permission, configure, resize, remove, Widget Stacks with swipe switching
-- [x] Built-in Widgets: Clock (Digital/Analog 12h/24h), Calendar (`CalendarContract` opt-in), Weather (Open-Meteo free API, manual city search, cache, offline fallback), Battery, Music (`MediaSession`)
-- [x] Backup & Restore (JSON with schema version validation via Storage Access Framework, excluding sensitive data)
-- [x] Phase 3 Build & Unit Tests
-
-## Phase 4 — Production Quality
-- [x] Digital Wellbeing (`UsageStatsManager` opt-in: daily usage, time goals, reminders, Focus Mode hiding distracting apps)
-- [x] Performance optimization (LazyColumn stable keys, icon LruCache, IO dispatchers, optimized Vietnamese search < 100ms for 250+ apps)
-- [x] Unit Tests + Lint
-- [x] Documentation: `README.md`, `ARCHITECTURE.md`, `FEATURES.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `PRIVACY.md`
-- [x] Debug APK (19 MB) & Release APK (2.1 MB) build
-- [x] Deploy & install on connected USB Android device via ADB (OPPO CPH2083, zero crashes)
+| ID | Priority | Task | Affected Files | Status | Verification |
+|----|----------|------|----------------|--------|--------------|
+| T-01 | P0 | Separate Debug & Release Signing (no debug key on release; env / `keystore.properties` + AAB) | `app/build.gradle.kts`, `.gitignore` | **DONE** | `apksigner` confirmed release APK unsigned; `bundleRelease` built 5.0 MB AAB |
+| T-02 | P0 | Enable Strict Android Lint Quality Gate (`abortOnError = true`, `checkReleaseBuilds = true`) | `app/build.gradle.kts`, `app/lint.xml`, `SettingsScreen.kt`, `WallpaperContrastHelper.kt` | **DONE** | `./gradlew lint` PASSED with 0 errors |
+| T-03 | P0 | Remove destructive Room migration; add `MIGRATION_1_2` + `exportSchema = true` | `FlowDatabase.kt`, `Entities.kt`, `FlowDaos.kt`, `app/schemas/.../2.json` | **DONE** | Verified real `v1.0.0 → v1.1.0` upgrade on OPPO CPH2083 with 0 crashes |
+| T-04 | P0 | Safe transactional Backup & Restore (1.5 MB stream cap, preview, Replace/Merge, rollback) | `BackupRestoreManager.kt`, `LauncherViewModel.kt`, `MainActivity.kt` | **DONE** | Unit tests for malformed JSON, bad schema, oversized payload PASSED |
+| T-05 | P0 | Unified Focus Mode across Home, All Apps, Search, Suggestions, Recents, Folders + confirm dialog | `LauncherViewModel.kt`, `SearchScreen.kt`, `RecentsDeckScreen.kt`, `MainActivity.kt` | **DONE** | Compiled, linted, verified in ViewModel pipeline |
+| T-06 | P0 | Work-Profile-safe App Launching (`LaunchResult`) + atomic SQLite launch counters | `AppRepository.kt`, `FlowDaos.kt` | **DONE** | Never crosses Work → Personal profile; atomic SQL counter |
+| T-07 | P0 | Default-on Notification & OTP privacy, lockscreen redaction, Work profile keys, instant wipe | `FlowNotificationListenerService.kt`, `LauncherSettings.kt` | **DONE** | `NotificationPrivacyFilter` unit test PASSED |
+| T-08 | P0 | Process-death-safe Widget lifecycle (`SavedStateHandle` for widgetId & stackId) | `LauncherViewModel.kt`, `MainActivity.kt` | **DONE** | `SavedStateHandle` persisted; orphaned widget IDs freed |
+| T-09 | P1 | Hardened Weather networking (`try/finally`, `Mutex` dedupe, debounced search, bounds check) | `BuiltInWidgetsRepository.kt`, `LauncherViewModel.kt` | **DONE** | Coordinate validation unit test PASSED |
+| T-10 | P1 | Digital Wellbeing TTL cache (5 min) + day/timezone rollover | `WellbeingRepository.kt` | **DONE** | Compiled & linted |
+| T-11 | P1 | Smart Home Screen (on-device time-bucket habit suggestions) | `Entities.kt`, `FlowDaos.kt`, `AppRepository.kt`, `LauncherViewModel.kt` | **DONE** | Compiled & upgraded on device |
+| T-12 | P1 | Smart Icon Engine (`GLASS`, `MONOCHROME`, `OUTLINE`, `MATERIAL_YOU`) + `onTrimMemory` | `AppIconCache.kt`, `FlowLauncherApp.kt`, `SettingsScreen.kt` | **DONE** | Cache key includes style/accent; `TRIM_MEMORY_UI_HIDDEN` |
+| T-13 | P1 | Focus Profiles (`STUDY`, `WORK`, `LEISURE`, `SLEEP`) + Theme Studio custom colors | `LauncherSettings.kt`, `FlowTheme.kt`, `SettingsScreen.kt` | **DONE** | Compiled & linted |
+| T-14 | P1 | Universal Search 2.0 (Quick Calculator + Settings Quick Jump + zero-alloc Vietnamese search) | `QuickCalculator.kt`, `VietnameseTextUtils.kt`, `SearchScreen.kt` | **DONE** | 500-app Vietnamese search < 100 ms & Calculator unit tests PASSED |
+| T-15 | P1 | Recents Deck 2.0 (Pinning + Focus Mode + honest history-only copy) | `RecentsDeckScreen.kt`, `AppRepository.kt`, `Entities.kt` | **DONE** | Compiled & linted |
+| T-16 | P1 | GitHub Actions CI/CD, Issue Templates, Security/Performance/Test/Audit Docs | `.github/workflows/android-ci.yml`, `*.md` | **DONE** | All docs synced with real measured results; device serial redacted |
+| T-17 | P2 | Official Release Keystore, License choice & GitHub Release `v1.1.0` | Owner decision | **PENDING** | Awaiting explicit owner confirmation (never auto-generated/published) |

@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +37,7 @@ import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.AppViewLayoutOption
 import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.HandednessOption
+import com.flow.launcher.data.settings.RestoreMode
 import com.flow.launcher.feature.applist.AlphabetScrubber
 import com.flow.launcher.feature.applist.AppListScreen
 import com.flow.launcher.feature.applist.AppListScrollBridge
@@ -57,8 +61,32 @@ class MainActivity : AppCompatActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
-    private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
-    private var pendingWidgetProvider: AppWidgetProviderInfo? = null
+    private val bindWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = viewModel.getPendingWidgetId()
+        val stackId = viewModel.getPendingWidgetStackId()
+        val info = if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.widgetHostManager.appWidgetManager.getAppWidgetInfo(id)
+        } else null
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetBound(id, info, stackId)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetAddCancelled(id)
+        }
+    }
+
+    private val configureWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = viewModel.getPendingWidgetId()
+        val stackId = viewModel.getPendingWidgetStackId()
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetConfigured(id, stackId)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetAddCancelled(id)
+        }
+    }
 
     private val defaultLauncherResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -70,33 +98,6 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) viewModel.refreshEnvironmentState()
-    }
-
-    private val bindWidgetLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = pendingWidgetId
-        val info = pendingWidgetProvider
-        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-        pendingWidgetProvider = null
-        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            viewModel.onWidgetBound(id, info)
-        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            viewModel.onWidgetAddCancelled(id)
-        }
-    }
-
-    private val configureWidgetLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = pendingWidgetId
-        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-        pendingWidgetProvider = null
-        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            viewModel.onWidgetConfigured(id)
-        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            viewModel.onWidgetAddCancelled(id)
-        }
     }
 
     private val exportBackupLauncher = registerForActivityResult(
@@ -252,6 +253,7 @@ class MainActivity : AppCompatActivity() {
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onAppClick = { viewModel.launchApp(it, fromSearch = true) },
                                 onAppLongClick = viewModel::openAppMenu,
+                                onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
                                 onClearHistory = viewModel::clearSearchHistory,
                                 onBack = viewModel::returnHome
                             )
@@ -263,6 +265,7 @@ class MainActivity : AppCompatActivity() {
                                 iconCache = viewModel.iconCache,
                                 onOpenApp = { viewModel.launchApp(it) },
                                 onDismissRecent = viewModel::dismissRecentApp,
+                                onTogglePinRecent = viewModel::togglePinRecent,
                                 onOpenAppInfo = viewModel::openAppInfo,
                                 onClearAll = viewModel::clearAllRecents,
                                 onOpenSystemRecents = viewModel::openSystemRecents,
@@ -399,6 +402,51 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
 
+                // Mindful confirmation dialog when opening a distracting app in Focus Mode (P0-5)
+                state.pendingDistractingApp?.let { distractingApp ->
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissDistractingConfirm,
+                        title = { Text("Focus Mode Active") },
+                        text = {
+                            Text("${distractingApp.displayLabel} is marked as distracting. Open anyway?")
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { viewModel.launchApp(distractingApp, bypassFocusConfirm = true) }) {
+                                Text("Open Anyway")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = viewModel::dismissDistractingConfirm) {
+                                Text("Stay Focused")
+                            }
+                        }
+                    )
+                }
+
+                // Backup Preview + Merge/Replace confirmation dialog (P0-4)
+                state.pendingBackupPreview?.let { preview ->
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissBackupPreview,
+                        title = { Text("Restore Backup (v${preview.schemaVersion})") },
+                        text = {
+                            Text(
+                                "Contains ${preview.favoritesCount} favorites, ${preview.foldersCount} folders, " +
+                                    "and ${preview.goalsCount} usage goals.\n\nChoose Replace to overwrite or Merge to keep existing items."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { viewModel.confirmRestoreBackup(RestoreMode.REPLACE) }) {
+                                Text("Replace")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.confirmRestoreBackup(RestoreMode.MERGE) }) {
+                                Text("Merge")
+                            }
+                        }
+                    )
+                }
+
                 if (state.showWidgetPicker) {
                     val providers = remember { viewModel.widgetHostManager.getInstalledProviders() }
                     WidgetPickerSheet(
@@ -465,8 +513,6 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Enable Accessibility Service to expand notifications via gesture", Toast.LENGTH_SHORT).show()
             }
             is LauncherEffect.BindWidget -> {
-                pendingWidgetId = effect.appWidgetId
-                pendingWidgetProvider = effect.provider
                 val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, effect.appWidgetId)
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, effect.provider.provider)
@@ -476,8 +522,6 @@ class MainActivity : AppCompatActivity() {
                     .onFailure { viewModel.onWidgetAddCancelled(effect.appWidgetId) }
             }
             is LauncherEffect.ConfigureWidget -> {
-                pendingWidgetId = effect.appWidgetId
-                pendingWidgetProvider = effect.provider
                 val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
                     component = effect.provider.configure
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, effect.appWidgetId)

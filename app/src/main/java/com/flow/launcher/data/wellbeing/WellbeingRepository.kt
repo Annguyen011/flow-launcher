@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +27,15 @@ class WellbeingRepository @Inject constructor(
     private val usageGoalDao: UsageGoalDao
 ) {
     val usageGoals: Flow<List<UsageGoalEntity>> = usageGoalDao.observeAll()
+
+    @Volatile
+    private var cachedDayStamp: String = ""
+
+    @Volatile
+    private var lastLoadedAtMs: Long = 0L
+
+    @Volatile
+    private var cachedUsage: List<AppUsageSummary> = emptyList()
 
     fun hasUsageStatsPermission(): Boolean {
         val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
@@ -57,45 +67,70 @@ class WellbeingRepository @Inject constructor(
         } else {
             usageGoalDao.upsert(UsageGoalEntity(packageName, limitMinutes))
         }
+        lastLoadedAtMs = 0L // invalidate TTL cache
     }
 
-    suspend fun loadTodayUsage(installedApps: List<AppItem>): List<AppUsageSummary> =
-        withContext(Dispatchers.IO) {
-            if (!hasUsageStatsPermission()) return@withContext emptyList()
-            val usm = context.getSystemService(UsageStatsManager::class.java) ?: return@withContext emptyList()
-            val now = System.currentTimeMillis()
-            val startOfDay = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-
-            val stats = runCatching {
-                usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDay, now)
-            }.getOrDefault(emptyList())
-
-            val labelByPkg = installedApps.associate { it.packageName to it.displayLabel }
-            val goalByPkg = usageGoalDao.observeAll().first().associate { it.packageName to it.dailyLimitMinutes }
-
-            val totalsByPkg = HashMap<String, Long>()
-            for (s in stats) {
-                if (s.totalTimeInForeground <= 0L) continue
-                totalsByPkg[s.packageName] = (totalsByPkg[s.packageName] ?: 0L) + s.totalTimeInForeground
-            }
-
-            totalsByPkg.entries
-                .filter { it.key in labelByPkg }
-                .map { (pkg, ms) ->
-                    val mins = (ms / 60_000L).toInt()
-                    AppUsageSummary(
-                        packageName = pkg,
-                        label = labelByPkg[pkg] ?: pkg,
-                        totalMinutesToday = mins,
-                        dailyGoalMinutes = goalByPkg[pkg]
-                    )
-                }
-                .filter { it.totalMinutesToday > 0 || it.dailyGoalMinutes != null }
-                .sortedByDescending { it.totalMinutesToday }
+    /**
+     * Loads today's app usage with a 5-minute TTL cache and automatic day/timezone rollover detection.
+     * Note: Android UsageStatsManager provides OS-level usage statistics only when granted by the user;
+     * Flow Launcher never claims to block or terminate system apps.
+     */
+    suspend fun loadTodayUsage(
+        installedApps: List<AppItem>,
+        forceRefresh: Boolean = false
+    ): List<AppUsageSummary> = withContext(Dispatchers.IO) {
+        if (!hasUsageStatsPermission()) {
+            cachedUsage = emptyList()
+            return@withContext emptyList()
         }
+
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val todayStamp = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}-${TimeZone.getDefault().id}"
+        val ttlValid = !forceRefresh &&
+            cachedDayStamp == todayStamp &&
+            (now - lastLoadedAtMs) < 5 * 60 * 1000L &&
+            cachedUsage.isNotEmpty()
+        if (ttlValid) return@withContext cachedUsage
+
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return@withContext emptyList()
+        val startOfDay = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val stats = runCatching {
+            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDay, now)
+        }.getOrDefault(emptyList())
+
+        val labelByPkg = installedApps.associate { it.packageName to it.displayLabel }
+        val goalByPkg = usageGoalDao.observeAll().first().associate { it.packageName to it.dailyLimitMinutes }
+
+        val totalsByPkg = HashMap<String, Long>()
+        for (s in stats) {
+            if (s.totalTimeInForeground <= 0L) continue
+            totalsByPkg[s.packageName] = (totalsByPkg[s.packageName] ?: 0L) + s.totalTimeInForeground
+        }
+
+        val result = totalsByPkg.entries
+            .filter { it.key in labelByPkg }
+            .map { (pkg, ms) ->
+                val mins = (ms / 60_000L).toInt()
+                AppUsageSummary(
+                    packageName = pkg,
+                    label = labelByPkg[pkg] ?: pkg,
+                    totalMinutesToday = mins,
+                    dailyGoalMinutes = goalByPkg[pkg]
+                )
+            }
+            .filter { it.totalMinutesToday > 0 || it.dailyGoalMinutes != null }
+            .sortedByDescending { it.totalMinutesToday }
+
+        cachedDayStamp = todayStamp
+        lastLoadedAtMs = now
+        cachedUsage = result
+        result
+    }
 }

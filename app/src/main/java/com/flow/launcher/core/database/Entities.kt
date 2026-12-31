@@ -55,3 +55,23 @@ data class UsageGoalEntity(
     @PrimaryKey val packageName: String,
     val dailyLimitMinutes: Int
 )
+
+/**
+ * v2: Local time-of-day launch habit tracking (bucket 0=Morning, 1=Work/Day, 2=Evening, 3=Night)
+ * Used for offline Smart Home Screen suggestions with zero cloud telemetry.
+ */
+@Entity(tableName = "app_time_habits", primaryKeys = ["appKey", "timeBucket"])
+data class AppTimeHabitEntity(
+    val appKey: String,
+    val timeBucket: Int,
+    val launchCount: Int = 0
+)
+
+/**
+ * v2: Pinned apps in Recent App History Deck.
+ */
+@Entity(tableName = "pinned_recents")
+data class PinnedRecentEntity(
+    @PrimaryKey val appKey: String,
+    val pinnedAt: Long
+)

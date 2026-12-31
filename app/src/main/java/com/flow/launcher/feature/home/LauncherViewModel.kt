@@ -1,8 +1,10 @@
 package com.flow.launcher.feature.home
 
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.flow.launcher.core.database.SearchHistoryDao
@@ -16,12 +18,16 @@ import com.flow.launcher.core.platform.LocaleHelper
 import com.flow.launcher.core.platform.WallpaperContrastHelper
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.GestureAction
 import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.SettingsRepository
 import com.flow.launcher.data.apps.AppRepository
+import com.flow.launcher.data.apps.LaunchResult
 import com.flow.launcher.data.notifications.NotificationRepository
+import com.flow.launcher.data.settings.BackupPreview
 import com.flow.launcher.data.settings.BackupRestoreManager
+import com.flow.launcher.data.settings.RestoreMode
 import com.flow.launcher.data.settings.RestoreResult
 import com.flow.launcher.data.wellbeing.WellbeingRepository
 import com.flow.launcher.data.widgets.BuiltInWidgetsRepository
@@ -38,6 +44,8 @@ import com.flow.launcher.domain.model.MediaPlaybackState
 import com.flow.launcher.domain.model.WeatherData
 import com.flow.launcher.domain.usecase.SearchAppsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -100,11 +108,15 @@ data class LauncherUiState(
     val showWidgetPicker: Boolean = false,
     val installedIconPacks: List<IconPackInfo> = emptyList(),
     val todayUsage: List<AppUsageSummary> = emptyList(),
-    val citySearchResults: List<GeocodingResult> = emptyList()
+    val citySearchResults: List<GeocodingResult> = emptyList(),
+    val pinnedRecentKeys: Set<String> = emptySet(),
+    val pendingDistractingApp: AppItem? = null,
+    val pendingBackupPreview: BackupPreview? = null
 )
 
 @HiltViewModel
 class LauncherViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val appRepository: AppRepository,
     private val settingsRepository: SettingsRepository,
     private val notificationRepository: NotificationRepository,
@@ -119,6 +131,11 @@ class LauncherViewModel @Inject constructor(
     private val wallpaperContrastHelper: WallpaperContrastHelper
 ) : ViewModel() {
 
+    companion object {
+        private const val KEY_PENDING_WIDGET_ID = "pending_widget_id"
+        private const val KEY_PENDING_STACK_ID = "pending_widget_stack_id"
+    }
+
     private val _destination = MutableStateFlow(LauncherDestination.HOME)
     private val _searchQuery = MutableStateFlow("")
     private val _selectedAppForMenu = MutableStateFlow<AppItem?>(null)
@@ -130,6 +147,9 @@ class LauncherViewModel @Inject constructor(
     private val _iconPacks = MutableStateFlow<List<IconPackInfo>>(emptyList())
     private val _todayUsage = MutableStateFlow<List<AppUsageSummary>>(emptyList())
     private val _cityResults = MutableStateFlow<List<GeocodingResult>>(emptyList())
+    private val _pendingDistractingApp = MutableStateFlow<AppItem?>(null)
+    private val _pendingBackupPreview = MutableStateFlow<BackupPreview?>(null)
+    private var citySearchJob: Job? = null
 
     private val _effects = MutableSharedFlow<LauncherEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<LauncherEffect> = _effects.asSharedFlow()
@@ -174,13 +194,23 @@ class LauncherViewModel @Inject constructor(
         ExtraBundle(quickPanel, widgetPicker, isDefault, history, usage)
     }
 
+    private val smartFlow = combine(
+        _iconPacks,
+        _cityResults,
+        appRepository.pinnedRecentKeys,
+        appRepository.observeSmartHabitKeysForNow(),
+        combine(_pendingDistractingApp, _pendingBackupPreview) { d, b -> d to b }
+    ) { packs, cities, pinned, habitKeys, (distracting, preview) ->
+        SmartBundle(packs, cities, pinned, habitKeys, distracting, preview)
+    }
+
     val uiState: StateFlow<LauncherUiState> = combine(
         coreDataFlow,
         widgetDataFlow,
         uiOverlayFlow,
         extraUiFlow,
-        combine(_iconPacks, _cityResults) { packs, cities -> packs to cities }
-    ) { core, widgets, overlay, extra, (packs, cities) ->
+        smartFlow
+    ) { core, widgets, overlay, extra, smart ->
         val settings = core.settings
         val effectiveDest = if (!settings.onboardingCompleted) {
             LauncherDestination.ONBOARDING
@@ -188,33 +218,51 @@ class LauncherViewModel @Inject constructor(
             overlay.destination
         }
 
-        val visibleApps = core.apps
-            .filter { !it.isHidden && (!settings.focusModeEnabled || !it.isDistracting) }
-            .let { list ->
-                when (settings.appSortOrder) {
-                    AppSortOrder.ALPHABETICAL -> list.sortedBy { it.displayLabel.lowercase() }
-                    AppSortOrder.FREQUENCY -> list.sortedWith(
-                        compareByDescending<AppItem> { it.launchCount }
-                            .thenBy { it.displayLabel.lowercase() }
-                    )
-                }
-            }
+        // Unified Focus Mode active check (P0-5: consistent across Home, All Apps, Search, Suggestions, Recents, Folders)
+        val focusActive = settings.focusModeEnabled ||
+            settings.focusProfile == FocusProfileMode.STUDY ||
+            settings.focusProfile == FocusProfileMode.WORK ||
+            settings.focusProfile == FocusProfileMode.SLEEP
 
-        val favorites = core.apps
-            .filter { it.isFavorite && !it.isHidden && (!settings.focusModeEnabled || !it.isDistracting) }
+        val allowedApps = core.apps.filter { !it.isHidden && (!focusActive || !it.isDistracting) }
+
+        val visibleApps = when (settings.appSortOrder) {
+            AppSortOrder.ALPHABETICAL -> allowedApps.sortedBy { it.displayLabel.lowercase() }
+            AppSortOrder.FREQUENCY -> allowedApps.sortedWith(
+                compareByDescending<AppItem> { it.launchCount }
+                    .thenBy { it.displayLabel.lowercase() }
+            )
+        }
+
+        val favorites = allowedApps
+            .filter { it.isFavorite }
             .sortedBy { it.favoriteOrder }
             .take(settings.maxFavoritesOnHome)
 
         val favIds = favorites.map { it.id }.toSet()
-        val suggested = visibleApps
+        val allowedById = allowedApps.associateBy { it.id }
+
+        // Smart Home: prioritize time-of-day habit apps, then overall launch frequency
+        val habitSuggestions = if (settings.smartTimeSuggestions) {
+            smart.habitKeys.mapNotNull { allowedById[it] }.filter { it.id !in favIds }
+        } else emptyList()
+        val freqSuggestions = allowedApps
             .filter { it.id !in favIds && it.launchCount > 0 }
             .sortedByDescending { it.launchCount }
-            .take(4)
+        val suggested = (habitSuggestions + freqSuggestions).distinctBy { it.id }.take(4)
 
-        val recent = visibleApps
-            .filter { it.lastLaunchedAt > 0L }
-            .sortedByDescending { it.lastLaunchedAt }
-            .take(4)
+        // Recents Deck 2.0: pinned first, then most recently launched, strictly honoring Focus Mode & Hidden
+        val recent = allowedApps
+            .filter { it.lastLaunchedAt > 0L || it.id in smart.pinnedRecents }
+            .sortedWith(
+                compareByDescending<AppItem> { it.id in smart.pinnedRecents }
+                    .thenByDescending { it.lastLaunchedAt }
+            )
+            .take(12)
+
+        val filteredFolders = core.folders.map { folder ->
+            folder.copy(appKeys = folder.appKeys.filter { it in allowedById })
+        }
 
         val filteredNotifs = core.notifications
             .filter { n ->
@@ -223,11 +271,12 @@ class LauncherViewModel @Inject constructor(
             }
             .groupBy { it.packageName }
 
+        // Search strictly uses Focus-filtered allowedApps (never leaks hidden or Focus-blocked apps!)
         val searchResults = if (overlay.destination == LauncherDestination.SEARCH) {
-            searchAppsUseCase(core.apps, overlay.searchQuery, includeHidden = false)
+            searchAppsUseCase(allowedApps, overlay.searchQuery, includeHidden = false)
         } else emptyList()
 
-        val openFolder = overlay.openFolderId?.let { fid -> core.folders.firstOrNull { it.id == fid } }
+        val openFolder = overlay.openFolderId?.let { fid -> filteredFolders.firstOrNull { it.id == fid } }
 
         LauncherUiState(
             settings = settings,
@@ -237,7 +286,7 @@ class LauncherViewModel @Inject constructor(
             favoriteApps = favorites,
             suggestedApps = suggested,
             recentApps = recent,
-            folders = core.folders,
+            folders = filteredFolders,
             notificationsByPackage = filteredNotifs,
             battery = widgets.battery,
             calendarEvents = widgets.calendar,
@@ -254,9 +303,12 @@ class LauncherViewModel @Inject constructor(
             openFolder = openFolder,
             showQuickPanel = extra.quickPanel,
             showWidgetPicker = extra.widgetPicker,
-            installedIconPacks = packs,
+            installedIconPacks = smart.packs,
             todayUsage = extra.usage,
-            citySearchResults = cities
+            citySearchResults = smart.cities,
+            pinnedRecentKeys = smart.pinnedRecents,
+            pendingDistractingApp = smart.pendingDistracting,
+            pendingBackupPreview = smart.pendingBackup
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUiState())
 
@@ -264,7 +316,7 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.settingsFlow.collect { s ->
                 iconCache.setIconShape(s.iconShape)
-                iconCache.setThemeStyle(s.themePreset, s.useThemeIcons)
+                iconCache.setThemeStyle(s.themePreset, s.useThemeIcons, s.smartIconStyle)
                 iconCache.setIconPack(s.iconPackPackage)
                 if (s.showWeatherWidget) {
                     builtInWidgetsRepository.refreshWeather(s.weatherCity, s.weatherLat, s.weatherLon)
@@ -328,15 +380,26 @@ class LauncherViewModel @Inject constructor(
         }
     }
 
-    fun launchApp(app: AppItem, fromSearch: Boolean = false) {
-        if (fromSearch && _searchQuery.value.isNotBlank() && uiState.value.settings.enableSearchHistory) {
+    fun launchApp(app: AppItem, fromSearch: Boolean = false, bypassFocusConfirm: Boolean = false) {
+        val s = uiState.value.settings
+        val focusActive = s.focusModeEnabled ||
+            s.focusProfile == FocusProfileMode.STUDY ||
+            s.focusProfile == FocusProfileMode.WORK ||
+            s.focusProfile == FocusProfileMode.SLEEP
+        if (focusActive && app.isDistracting && !bypassFocusConfirm) {
+            _pendingDistractingApp.value = app
+            return
+        }
+        _pendingDistractingApp.value = null
+
+        if (fromSearch && _searchQuery.value.isNotBlank() && s.enableSearchHistory) {
             val q = _searchQuery.value.trim()
             viewModelScope.launch {
                 searchHistoryDao.upsert(SearchHistoryEntity(q, System.currentTimeMillis()))
             }
         }
-        // Wellbeing reminder if user exceeded daily goal
-        if (uiState.value.settings.showUsageReminders) {
+        // Wellbeing reminder if user exceeded daily goal (TTL-cached refresh)
+        if (s.showUsageReminders && wellbeingRepository.hasUsageStatsPermission()) {
             val usage = _todayUsage.value.firstOrNull { it.packageName == app.packageName }
             if (usage != null && usage.isOverGoal) {
                 _effects.tryEmit(
@@ -344,9 +407,24 @@ class LauncherViewModel @Inject constructor(
                 )
             }
         }
-        appRepository.launchApp(app)
-        _selectedAppForMenu.value = null
-        _openFolderId.value = null
+        when (val res = appRepository.launchApp(app)) {
+            LaunchResult.Success -> {
+                _selectedAppForMenu.value = null
+                _openFolderId.value = null
+            }
+            is LaunchResult.Failure -> {
+                _effects.tryEmit(LauncherEffect.Toast(res.reason))
+            }
+        }
+    }
+
+    fun dismissDistractingConfirm() {
+        _pendingDistractingApp.value = null
+    }
+
+    fun togglePinRecent(app: AppItem) {
+        val pinned = app.id in uiState.value.pinnedRecentKeys
+        viewModelScope.launch { appRepository.togglePinRecent(app.id, pinned) }
     }
 
     fun openAppMenu(app: AppItem) {
@@ -515,10 +593,20 @@ class LauncherViewModel @Inject constructor(
         }
     }
 
-    // Widgets
+    // Widgets (P0-8: SavedStateHandle preserves pending widgetId & stackId across Activity recreation/process death)
+    fun getPendingWidgetId(): Int = savedStateHandle[KEY_PENDING_WIDGET_ID] ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    fun getPendingWidgetStackId(): Int = savedStateHandle[KEY_PENDING_STACK_ID] ?: 0
+
+    fun clearPendingWidget() {
+        savedStateHandle[KEY_PENDING_WIDGET_ID] = AppWidgetManager.INVALID_APPWIDGET_ID
+        savedStateHandle[KEY_PENDING_STACK_ID] = 0
+    }
+
     fun onWidgetProviderSelected(info: AppWidgetProviderInfo, stackId: Int = 0) {
         _showWidgetPicker.value = false
         val id = widgetHostManager.allocateWidgetId()
+        savedStateHandle[KEY_PENDING_WIDGET_ID] = id
+        savedStateHandle[KEY_PENDING_STACK_ID] = stackId
         if (widgetHostManager.tryBindWidget(id, info)) {
             onWidgetBound(id, info, stackId)
         } else {
@@ -526,20 +614,27 @@ class LauncherViewModel @Inject constructor(
         }
     }
 
-    fun onWidgetBound(appWidgetId: Int, info: AppWidgetProviderInfo?, stackId: Int = 0) {
+    fun onWidgetBound(appWidgetId: Int, info: AppWidgetProviderInfo?, stackId: Int = getPendingWidgetStackId()) {
         if (info?.configure != null) {
+            savedStateHandle[KEY_PENDING_WIDGET_ID] = appWidgetId
+            savedStateHandle[KEY_PENDING_STACK_ID] = stackId
             _effects.tryEmit(LauncherEffect.ConfigureWidget(appWidgetId, info))
         } else {
+            clearPendingWidget()
             viewModelScope.launch { widgetHostManager.saveWidgetSlot(appWidgetId, stackId) }
         }
     }
 
-    fun onWidgetConfigured(appWidgetId: Int, stackId: Int = 0) {
+    fun onWidgetConfigured(appWidgetId: Int, stackId: Int = getPendingWidgetStackId()) {
+        clearPendingWidget()
         viewModelScope.launch { widgetHostManager.saveWidgetSlot(appWidgetId, stackId) }
     }
 
     fun onWidgetAddCancelled(appWidgetId: Int) {
-        widgetHostManager.deleteWidgetId(appWidgetId)
+        clearPendingWidget()
+        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetHostManager.deleteWidgetId(appWidgetId)
+        }
     }
 
     fun resizeWidget(appWidgetId: Int, heightDp: Int) {
@@ -550,9 +645,11 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch { widgetHostManager.removeWidgetSlot(appWidgetId) }
     }
 
-    // Weather city search
+    // Weather city search with 300ms debounce & cancellation of stale requests (P1-1)
     fun searchWeatherCity(query: String) {
-        viewModelScope.launch {
+        citySearchJob?.cancel()
+        citySearchJob = viewModelScope.launch {
+            delay(300L)
             _cityResults.value = builtInWidgetsRepository.searchCity(query)
         }
     }
@@ -599,7 +696,27 @@ class LauncherViewModel @Inject constructor(
 
     fun importBackup(uri: Uri) {
         viewModelScope.launch {
-            when (val res = backupRestoreManager.importFromUri(uri)) {
+            val previewRes = backupRestoreManager.previewFromUri(uri)
+            if (previewRes.isSuccess) {
+                _pendingBackupPreview.value = previewRes.getOrNull()
+            } else {
+                _effects.tryEmit(
+                    LauncherEffect.Toast("Invalid backup: ${previewRes.exceptionOrNull()?.message}")
+                )
+            }
+        }
+    }
+
+    fun dismissBackupPreview() {
+        _pendingBackupPreview.value = null
+    }
+
+    fun confirmRestoreBackup(mode: RestoreMode) {
+        val preview = _pendingBackupPreview.value ?: return
+        _pendingBackupPreview.value = null
+        val installedKeys = uiState.value.allApps.map { it.id }.toSet()
+        viewModelScope.launch {
+            when (val res = backupRestoreManager.importFromJson(preview.rawJson, mode, installedKeys)) {
                 is RestoreResult.Success -> {
                     _effects.tryEmit(
                         LauncherEffect.Toast(
@@ -651,4 +768,13 @@ private data class ExtraBundle(
     val isDefault: Boolean,
     val history: List<String>,
     val usage: List<AppUsageSummary>
+)
+
+private data class SmartBundle(
+    val packs: List<IconPackInfo>,
+    val cities: List<GeocodingResult>,
+    val pinnedRecents: Set<String>,
+    val habitKeys: List<String>,
+    val pendingDistracting: AppItem?,
+    val pendingBackup: BackupPreview?
 )

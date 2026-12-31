@@ -1,5 +1,6 @@
 package com.flow.launcher.data.apps
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherActivityInfo
@@ -7,18 +8,20 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.net.Uri
-import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import com.flow.launcher.core.common.AppKey
 import com.flow.launcher.core.database.AppCustomizationDao
 import com.flow.launcher.core.database.AppCustomizationEntity
+import com.flow.launcher.core.database.AppTimeHabitDao
 import com.flow.launcher.core.database.FavoriteAppEntity
 import com.flow.launcher.core.database.FavoriteDao
 import com.flow.launcher.core.database.FolderAppEntity
 import com.flow.launcher.core.database.FolderDao
 import com.flow.launcher.core.database.FolderEntity
+import com.flow.launcher.core.database.PinnedRecentDao
+import com.flow.launcher.core.database.PinnedRecentEntity
 import com.flow.launcher.core.platform.AppIconCache
 import com.flow.launcher.domain.model.AppItem
 import com.flow.launcher.domain.model.AppShortcutItem
@@ -32,11 +35,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Calendar
 import javax.inject.Inject
 import javax.inject.Singleton
+
+sealed interface LaunchResult {
+    data object Success : LaunchResult
+    data class Failure(val reason: String) : LaunchResult
+}
 
 private data class RawInstalledApp(
     val key: AppKey,
@@ -51,6 +61,8 @@ class AppRepository @Inject constructor(
     private val favoriteDao: FavoriteDao,
     private val customizationDao: AppCustomizationDao,
     private val folderDao: FolderDao,
+    private val habitDao: AppTimeHabitDao,
+    private val pinnedRecentDao: PinnedRecentDao,
     private val iconCache: AppIconCache
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -107,6 +119,12 @@ class AppRepository @Inject constructor(
         }
     }
 
+    val pinnedRecentKeys: Flow<Set<String>> = pinnedRecentDao.observeAll()
+        .map { list -> list.map { it.appKey }.toSet() }
+
+    fun observeSmartHabitKeysForNow(): Flow<List<String>> =
+        habitDao.observeTopForBucket(currentTimeBucket()).map { list -> list.map { it.appKey } }
+
     private val launcherCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) {
             iconCache.clear()
@@ -148,10 +166,10 @@ class AppRepository @Inject constructor(
         scope.launch {
             val loaded = queryAllLaunchableApps()
             rawInstalledApps.value = loaded
-            // Warm icon cache in background so A-Z scrubbing and LazyColumn scrolling hit 100% RAM cache
-            loaded.forEach { raw ->
-                if (iconCache.getCached(raw.key.id) == null) {
-                    iconCache.loadIcon(
+            // Prefetch icons lightly in background (capped to first 120 to avoid excess memory pressure)
+            loaded.take(120).forEach { raw ->
+                if (iconCache.getCachedBitmap(raw.key.id) == null) {
+                    iconCache.loadBitmap(
                         cacheKey = raw.key.id,
                         componentName = raw.key.toComponentName(),
                         userHandle = raw.userHandle
@@ -177,7 +195,6 @@ class AppRepository @Inject constructor(
 
             for (info in activities) {
                 val comp = info.componentName
-                // Don't list Flow Launcher itself inside its own app list
                 if (comp.packageName == selfPkg) continue
                 val label = info.label?.toString()?.trim().orEmpty().ifBlank { comp.packageName }
                 result.add(
@@ -193,39 +210,63 @@ class AppRepository @Inject constructor(
         return result
     }
 
-    fun launchApp(app: AppItem, sourceBounds: Rect? = null): Boolean {
-        val launched = runCatching {
-            launcherApps?.startMainActivity(
-                app.key.toComponentName(),
-                app.userHandle,
-                sourceBounds,
-                null
-            )
-            true
-        }.getOrElse {
-            // Fallback to package launch intent
-            runCatching {
-                val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                if (intent != null) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(intent)
-                    true
-                } else false
-            }.getOrDefault(false)
-        }
+    /**
+     * Safely launches an app honoring exact UserHandle (never crosses Work -> Personal Profile),
+     * handling SecurityException / ActivityNotFoundException / uninstalled / disabled apps,
+     * and atomically incrementing launch stats ONLY when launch actually succeeds.
+     */
+    fun launchApp(app: AppItem, sourceBounds: Rect? = null): LaunchResult {
+        val la = launcherApps
+        val comp = app.key.toComponentName()
 
-        if (launched) {
-            scope.launch {
-                val existing = customizationDao.get(app.id) ?: AppCustomizationEntity(appKey = app.id)
-                customizationDao.upsert(
-                    existing.copy(
-                        launchCount = existing.launchCount + 1,
-                        lastLaunchedAt = System.currentTimeMillis()
-                    )
-                )
+        val result: LaunchResult = if (la != null) {
+            try {
+                if (!la.isActivityEnabled(comp, app.userHandle)) {
+                    LaunchResult.Failure("App is disabled or unavailable.")
+                } else {
+                    la.startMainActivity(comp, app.userHandle, sourceBounds, null)
+                    LaunchResult.Success
+                }
+            } catch (e: SecurityException) {
+                LaunchResult.Failure("Permission denied launching ${app.displayLabel}.")
+            } catch (e: ActivityNotFoundException) {
+                refreshInstalledApps()
+                LaunchResult.Failure("${app.displayLabel} is no longer installed.")
+            } catch (t: Throwable) {
+                LaunchResult.Failure("Could not open ${app.displayLabel}.")
+            }
+        } else {
+            // Never fallback to personal package launch if app belongs to a Work Profile!
+            if (app.isWorkProfile) {
+                LaunchResult.Failure("Work profile launcher service unavailable.")
+            } else {
+                try {
+                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                    if (intent != null) {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                        LaunchResult.Success
+                    } else {
+                        LaunchResult.Failure("${app.displayLabel} cannot be launched.")
+                    }
+                } catch (e: SecurityException) {
+                    LaunchResult.Failure("Permission denied launching ${app.displayLabel}.")
+                } catch (e: ActivityNotFoundException) {
+                    LaunchResult.Failure("${app.displayLabel} is not installed.")
+                }
             }
         }
-        return launched
+
+        if (result is LaunchResult.Success) {
+            val now = System.currentTimeMillis()
+            val bucket = currentTimeBucket()
+            scope.launch {
+                // Atomic SQL increment — eliminates read-modify-write race conditions
+                customizationDao.recordSuccessfulLaunch(app.id, now)
+                habitDao.recordHabit(app.id, bucket)
+            }
+        }
+        return result
     }
 
     fun openAppInfo(app: AppItem) {
@@ -336,6 +377,11 @@ class AppRepository @Inject constructor(
         }
     }
 
+    suspend fun togglePinRecent(appKey: String, currentlyPinned: Boolean) {
+        if (currentlyPinned) pinnedRecentDao.unpin(appKey)
+        else pinnedRecentDao.pin(PinnedRecentEntity(appKey, System.currentTimeMillis()))
+    }
+
     suspend fun createFolder(name: String, showOnHome: Boolean = true): Long {
         val existing = folderDao.getFolders()
         return folderDao.upsertFolder(
@@ -365,5 +411,15 @@ class AppRepository @Inject constructor(
 
     suspend fun removeAppFromFolder(folderId: Long, appKey: String) {
         folderDao.removeAppFromFolder(folderId, appKey)
+    }
+
+    companion object {
+        /** 0 = Morning (5-10), 1 = Work/Day (11-17), 2 = Evening (18-21), 3 = Night (22-4) */
+        fun currentTimeBucket(hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): Int = when (hourOfDay) {
+            in 5..10 -> 0
+            in 11..17 -> 1
+            in 18..21 -> 2
+            else -> 3
+        }
     }
 }

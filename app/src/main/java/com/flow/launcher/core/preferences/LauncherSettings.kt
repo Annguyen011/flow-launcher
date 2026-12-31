@@ -20,6 +20,23 @@ enum class FlowThemePreset {
 }
 
 @Serializable
+enum class SmartIconStyle {
+    GLASS,
+    MONOCHROME,
+    OUTLINE,
+    MATERIAL_YOU
+}
+
+@Serializable
+enum class FocusProfileMode {
+    OFF,
+    STUDY,
+    WORK,
+    LEISURE,
+    SLEEP
+}
+
+@Serializable
 enum class IconShapeOption {
     SYSTEM,
     CIRCLE,
@@ -89,17 +106,33 @@ enum class AppLanguageOption {
 }
 
 @Serializable
+data class CustomThemeConfig(
+    val name: String = "My Flow Theme",
+    val backgroundHex: Long = 0xFF0A0C10,
+    val surfaceHex: Long = 0xFF141821,
+    val accentHex: Long = 0xFF90CAF9,
+    val textHex: Long = 0xFFF8FAFC,
+    val isLight: Boolean = false,
+    val iconStyle: SmartIconStyle = SmartIconStyle.GLASS,
+    val iconShape: IconShapeOption = IconShapeOption.SQUIRCLE
+)
+
+@Serializable
 data class LauncherSettings(
-    // Appearance
+    // Appearance & Theme Studio
     val themePreset: FlowThemePreset = FlowThemePreset.LUCIAN_LAB,
+    val useCustomTheme: Boolean = false,
+    val customTheme: CustomThemeConfig = CustomThemeConfig(),
     val useDynamicColor: Boolean = false,
-    val accentColorHex: Long = 0xFFD9E6F2,
+    val accentColorHex: Long = 0xFF90CAF9,
     val iconSizeDp: Int = 36,
     val iconShape: IconShapeOption = IconShapeOption.SQUIRCLE,
+    val smartIconStyle: SmartIconStyle = SmartIconStyle.GLASS,
     val fontFamily: FontFamilyOption = FontFamilyOption.SANS,
     val fontScale: Float = 1.0f,
     val appSpacingDp: Int = 8,
     val animationSpeed: Float = 1.0f,
+    val reduceMotion: Boolean = false,
     val hapticFeedback: Boolean = true,
     val iconPackPackage: String = "",
     val showAppIcons: Boolean = true,
@@ -109,11 +142,12 @@ data class LauncherSettings(
     val useThemeIcons: Boolean = true,
     val wallpaperScrimAlpha: Float = 0.22f,
 
-    // Home Screen
+    // Home Screen & Smart Home
     val homeAlignment: HomeAlignmentOption = HomeAlignmentOption.BOTTOM_ONE_HANDED,
     val showClock: Boolean = true,
     val clockStyle: ClockStyleOption = ClockStyleOption.DIGITAL_MINIMAL,
     val use24HourClock: Boolean = true,
+    val showClockSeconds: Boolean = false,
     val showDate: Boolean = true,
     val showCalendarWidget: Boolean = false,
     val showWeatherWidget: Boolean = false,
@@ -131,8 +165,9 @@ data class LauncherSettings(
     val maxFavoritesOnHome: Int = 8,
     val showRecentApps: Boolean = false,
     val showSuggestedApps: Boolean = true,
+    val smartTimeSuggestions: Boolean = true,
 
-    // Alphabet Navigation
+    // Alphabet Navigation & Layout
     val handedness: HandednessOption = HandednessOption.RIGHT,
     val alphabetSensitivity: Float = 1.0f,
     val appSortOrder: AppSortOrder = AppSortOrder.ALPHABETICAL,
@@ -151,17 +186,35 @@ data class LauncherSettings(
     val doubleTapAction: GestureAction = GestureAction.LOCK_SCREEN,
     val longPressHomeAction: GestureAction = GestureAction.OPEN_SETTINGS,
 
-    // Notifications
+    // Notifications (Privacy-first: sensitive content hidden by default!)
     val showNotificationBadges: Boolean = true,
     val showNotificationPreviews: Boolean = true,
-    val hideSensitiveNotificationContent: Boolean = false,
-    val notificationAllowedPackages: Set<String> = emptySet(), // empty = all allowed
+    val hideSensitiveNotificationContent: Boolean = true,
+    val notificationAllowedPackages: Set<String> = emptySet(),
 
-    // Digital Wellbeing
+    // Digital Wellbeing & Focus Profiles
     val focusModeEnabled: Boolean = false,
+    val focusProfile: FocusProfileMode = FocusProfileMode.OFF,
     val showUsageReminders: Boolean = true,
 
     // Language & Onboarding
     val language: AppLanguageOption = AppLanguageOption.SYSTEM,
     val onboardingCompleted: Boolean = false
-)
+) {
+    /**
+     * Clamps all numeric & coordinate fields to safe bounds (used during Backup Restore validation).
+     */
+    fun sanitized(): LauncherSettings = copy(
+        iconSizeDp = iconSizeDp.coerceIn(24, 60),
+        fontScale = fontScale.coerceIn(0.8f, 1.4f),
+        appSpacingDp = appSpacingDp.coerceIn(2, 28),
+        animationSpeed = animationSpeed.coerceIn(0.25f, 2.0f),
+        wallpaperScrimAlpha = wallpaperScrimAlpha.coerceIn(0f, 0.85f),
+        maxFavoritesOnHome = maxFavoritesOnHome.coerceIn(1, 20),
+        alphabetSensitivity = alphabetSensitivity.coerceIn(0.5f, 2.0f),
+        weatherCity = weatherCity.trim().take(80).ifBlank { "Ho Chi Minh City" },
+        weatherLat = weatherLat.takeIf { it.isFinite() }?.coerceIn(-90.0, 90.0) ?: 10.8231,
+        weatherLon = weatherLon.takeIf { it.isFinite() }?.coerceIn(-180.0, 180.0) ?: 106.6297,
+        iconPackPackage = iconPackPackage.trim().take(128)
+    )
+}
