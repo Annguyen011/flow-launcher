@@ -22,16 +22,24 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
+import com.flow.launcher.core.common.UniversalSearchProviders
+import com.flow.launcher.core.preferences.FocusProfileMode
+import com.flow.launcher.core.preferences.defaultFocusProfiles
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,12 +100,25 @@ fun HomeScreen(
     onGestureDoubleTap: () -> Unit,
     onGestureLongPress: () -> Unit,
     onToggleFocusMode: () -> Unit,
+    onCycleFocusProfile: () -> Unit = {},
     onOpenNotificationCenter: () -> Unit = {},
     onDismissNotification: (LauncherNotification) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings = state.settings
+    val effectiveSettings = remember(settings) { settings.effectiveForActiveProfile() }
     val flowColors = LocalFlowColors.current
+    val isVi = LocalConfiguration.current.locales[0]?.language == "vi"
+    val activeProfileCfg = settings.focusProfiles[settings.focusProfile]
+        ?: defaultFocusProfiles()[settings.focusProfile]
+    val smartSet = remember(state.visibleApps, state.suggestedApps, settings.focusProfile, activeProfileCfg) {
+        UniversalSearchProviders.buildSmartHomeSuggestions(
+            visibleApps = state.visibleApps,
+            learnedHabitKeys = state.suggestedApps.map { it.id },
+            focusProfile = settings.focusProfile,
+            profileAppKeys = activeProfileCfg?.appKeys.orEmpty()
+        )
+    }
 
     var dragDx by remember { mutableFloatStateOf(0f) }
     var dragDy by remember { mutableFloatStateOf(0f) }
@@ -114,9 +135,9 @@ fun HomeScreen(
     Box(
         modifier = modifier.fillMaxSize()
     ) {
-        if (settings.useThemeWallpaper) {
+        if (effectiveSettings.useThemeWallpaper && !effectiveSettings.useCustomTheme) {
             ThemeWallpaperArtwork(
-                preset = settings.themePreset,
+                preset = effectiveSettings.themePreset,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -172,7 +193,7 @@ fun HomeScreen(
                 )
             }
 
-            // Focus Mode indicator or Default Launcher subtle prompt
+            // Focus Profile Quick Switcher pill or Default Launcher subtle prompt
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -180,11 +201,21 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (settings.focusModeEnabled) {
+                val activeProfile = settings.focusProfile
+                if (activeProfile != FocusProfileMode.OFF || settings.focusModeEnabled) {
+                    val profileLabel = when (activeProfile) {
+                        FocusProfileMode.STUDY -> if (isVi) "Học tập" else "Study"
+                        FocusProfileMode.WORK -> if (isVi) "Làm việc" else "Work"
+                        FocusProfileMode.LEISURE -> if (isVi) "Giải trí" else "Leisure"
+                        FocusProfileMode.SLEEP -> if (isVi) "Ngủ" else "Sleep"
+                        FocusProfileMode.OFF -> stringResource(R.string.focus_mode_active)
+                    }
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                        modifier = Modifier.clickable(onClick = onToggleFocusMode)
+                        modifier = Modifier.clickable {
+                            if (activeProfile != FocusProfileMode.OFF) onCycleFocusProfile() else onToggleFocusMode()
+                        }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -198,9 +229,33 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = stringResource(R.string.focus_mode_active),
+                                text = profileLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = flowColors.wallpaperTextPrimary
+                            )
+                        }
+                    }
+                } else if (!settings.ultraMinimalMode) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = flowColors.panelSurface.copy(alpha = 0.45f),
+                        modifier = Modifier.clickable(onClick = onCycleFocusProfile)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = flowColors.wallpaperTextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isVi) "Chế độ" else "Focus",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = flowColors.wallpaperTextSecondary
                             )
                         }
                     }
@@ -238,7 +293,7 @@ fun HomeScreen(
             ) {
                 item(key = "clock_header") {
                     FlowClockHeader(
-                        settings = settings,
+                        settings = effectiveSettings,
                         battery = state.battery,
                         weather = state.weather,
                         calendarEvents = state.calendarEvents,
@@ -248,7 +303,68 @@ fun HomeScreen(
                         onMediaPrev = onMediaPrev,
                         onClockClick = onOpenQuickPanel
                     )
-                    Spacer(modifier = Modifier.height(FlowSpacing.xl))
+                    Spacer(modifier = Modifier.height(FlowSpacing.lg))
+                }
+
+                // Smart Home Screen: Contextual Time-of-Day & Focus Profile Suggestions
+                if (settings.smartTimeSuggestions && !settings.ultraMinimalMode && smartSet.suggestedApps.isNotEmpty()) {
+                    item(key = "smart_home_strip") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.xs)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isVi) smartSet.badgeTitleVi else smartSet.badgeTitleEn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = flowColors.wallpaperTextPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isVi) smartSet.subtitleVi else smartSet.subtitleEn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = flowColors.wallpaperTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                smartSet.suggestedApps.forEach { app ->
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = flowColors.panelSurface.copy(alpha = 0.56f),
+                                        modifier = Modifier
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                                            .clickable { onAppClick(app) }
+                                    ) {
+                                        Text(
+                                            text = app.displayLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = flowColors.wallpaperTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(FlowSpacing.md))
+                    }
                 }
 
                 // Android AppWidget Stack

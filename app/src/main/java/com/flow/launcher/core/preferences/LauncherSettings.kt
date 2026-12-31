@@ -106,7 +106,19 @@ enum class AppLanguageOption {
 }
 
 @Serializable
+data class FocusProfileConfig(
+    val themePreset: FlowThemePreset = FlowThemePreset.LUCIAN_LAB,
+    val appKeys: Set<String> = emptySet(),
+    val showClock: Boolean = true,
+    val showCalendarWidget: Boolean = false,
+    val showWeatherWidget: Boolean = false,
+    val showMusicWidget: Boolean = false,
+    val showBatteryWidget: Boolean = true
+)
+
+@Serializable
 data class CustomThemeConfig(
+    val schemaVersion: Int = 1,
     val name: String = "My Flow Theme",
     val backgroundHex: Long = 0xFF0A0C10,
     val surfaceHex: Long = 0xFF141821,
@@ -115,6 +127,45 @@ data class CustomThemeConfig(
     val isLight: Boolean = false,
     val iconStyle: SmartIconStyle = SmartIconStyle.GLASS,
     val iconShape: IconShapeOption = IconShapeOption.SQUIRCLE
+) {
+    fun sanitized(): CustomThemeConfig = copy(
+        name = name.trim().take(48).ifBlank { "My Flow Theme" }
+    )
+}
+
+fun defaultFocusProfiles(): Map<FocusProfileMode, FocusProfileConfig> = mapOf(
+    FocusProfileMode.STUDY to FocusProfileConfig(
+        themePreset = FlowThemePreset.NORDIC,
+        showClock = true,
+        showCalendarWidget = true,
+        showWeatherWidget = false,
+        showMusicWidget = false,
+        showBatteryWidget = true
+    ),
+    FocusProfileMode.WORK to FocusProfileConfig(
+        themePreset = FlowThemePreset.LUCIAN_LAB,
+        showClock = true,
+        showCalendarWidget = true,
+        showWeatherWidget = true,
+        showMusicWidget = false,
+        showBatteryWidget = true
+    ),
+    FocusProfileMode.LEISURE to FocusProfileConfig(
+        themePreset = FlowThemePreset.TOKYO_NIGHT,
+        showClock = true,
+        showCalendarWidget = false,
+        showWeatherWidget = true,
+        showMusicWidget = true,
+        showBatteryWidget = true
+    ),
+    FocusProfileMode.SLEEP to FocusProfileConfig(
+        themePreset = FlowThemePreset.PURE_BLACK,
+        showClock = true,
+        showCalendarWidget = false,
+        showWeatherWidget = false,
+        showMusicWidget = false,
+        showBatteryWidget = true
+    )
 )
 
 @Serializable
@@ -177,6 +228,7 @@ data class LauncherSettings(
     // Search
     val enableSearchHistory: Boolean = true,
     val autoOpenSingleResult: Boolean = false,
+    val enableContactsSearch: Boolean = false,
 
     // Gestures
     val swipeUpAction: GestureAction = GestureAction.OPEN_RECENTS,
@@ -195,6 +247,7 @@ data class LauncherSettings(
     // Digital Wellbeing & Focus Profiles
     val focusModeEnabled: Boolean = false,
     val focusProfile: FocusProfileMode = FocusProfileMode.OFF,
+    val focusProfiles: Map<FocusProfileMode, FocusProfileConfig> = defaultFocusProfiles(),
     val showUsageReminders: Boolean = true,
 
     // Language & Onboarding
@@ -202,9 +255,27 @@ data class LauncherSettings(
     val onboardingCompleted: Boolean = false
 ) {
     /**
+     * Returns the effective settings taking the active Focus Profile's theme & widget overrides into account.
+     */
+    fun effectiveForActiveProfile(): LauncherSettings {
+        if (focusProfile == FocusProfileMode.OFF) return this
+        val cfg = focusProfiles[focusProfile] ?: defaultFocusProfiles()[focusProfile] ?: return this
+        return copy(
+            themePreset = cfg.themePreset,
+            useCustomTheme = false,
+            showClock = cfg.showClock,
+            showCalendarWidget = cfg.showCalendarWidget,
+            showWeatherWidget = cfg.showWeatherWidget,
+            showMusicWidget = cfg.showMusicWidget,
+            showBatteryWidget = cfg.showBatteryWidget
+        )
+    }
+
+    /**
      * Clamps all numeric & coordinate fields to safe bounds (used during Backup Restore validation).
      */
     fun sanitized(): LauncherSettings = copy(
+        customTheme = customTheme.sanitized(),
         iconSizeDp = iconSizeDp.coerceIn(24, 60),
         fontScale = fontScale.coerceIn(0.8f, 1.4f),
         appSpacingDp = appSpacingDp.coerceIn(2, 28),

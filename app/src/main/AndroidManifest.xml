@@ -23,6 +23,9 @@
     <!-- Optional: only requested when user enables Calendar widget -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- Optional: only requested when user explicitly enables Contacts Search in Universal Search -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Optional: only used when user enables Digital Wellbeing -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

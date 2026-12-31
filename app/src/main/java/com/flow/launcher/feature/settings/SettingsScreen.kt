@@ -124,6 +124,7 @@ import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.AppViewLayoutOption
 import com.flow.launcher.core.preferences.ClockStyleOption
+import com.flow.launcher.core.preferences.CustomThemeConfig
 import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.FontFamilyOption
 import com.flow.launcher.core.preferences.GestureAction
@@ -163,6 +164,8 @@ fun SettingsScreen(
     viewModel: LauncherViewModel,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onExportThemeFile: (CustomThemeConfig) -> Unit = {},
+    onImportThemeFile: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -178,6 +181,8 @@ fun SettingsScreen(
 
     var currentPage by remember { mutableStateOf(SettingsPage.HUB) }
     var activePicker by remember { mutableStateOf<PickerSheetState?>(null) }
+    var showThemeStudio by remember { mutableStateOf(false) }
+    var showFocusProfileEditor by remember { mutableStateOf(false) }
     var showCityDialog by remember { mutableStateOf(false) }
     var cityInput by remember { mutableStateOf(s.weatherCity) }
 
@@ -347,6 +352,27 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(FlowSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
+                    item {
+                        SectionLabel(t("THEME STUDIO (TẠO & CHIA SẺ)", "THEME STUDIO"))
+                        SettingsCardGroup {
+                            ActionRow(
+                                icon = Icons.Outlined.Palette,
+                                title = t("Mở Theme Studio", "Open Theme Studio"),
+                                value = if (s.useCustomTheme) s.customTheme.name else t("Tạo / Xuất / Chia sẻ", "Create / Share")
+                            ) {
+                                showThemeStudio = true
+                            }
+                            if (s.useCustomTheme) {
+                                HairlineDivider()
+                                ToggleRow(
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    label = t("Đang dùng Theme tự tạo", "Using Custom Theme"),
+                                    checked = s.useCustomTheme
+                                ) { v -> viewModel.updateSettings { it.copy(useCustomTheme = v) } }
+                            }
+                        }
+                    }
+
                     item {
                         SectionLabel(t("HÌNH NỀN & BIỂU TƯỢNG", "WALLPAPER & ICONS"))
                         SettingsCardGroup {
@@ -872,6 +898,14 @@ fun SettingsScreen(
                                 )
                             }
                             HairlineDivider()
+                            ActionRow(
+                                icon = Icons.Outlined.Widgets,
+                                title = t("Tùy chỉnh từng chế độ (App, Widget, Theme)", "Customize Profiles (Apps, Widgets, Theme)"),
+                                value = t("Chỉnh sửa", "Edit")
+                            ) {
+                                showFocusProfileEditor = true
+                            }
+                            HairlineDivider()
                             ToggleRow(Icons.Outlined.Schedule, t("Đề xuất thông minh theo giờ", "Smart Time Suggestions"), s.smartTimeSuggestions) { v ->
                                 viewModel.updateSettings { it.copy(smartTimeSuggestions = v) }
                             }
@@ -964,6 +998,39 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showThemeStudio) {
+        ThemeStudioDialog(
+            initialConfig = s.customTheme,
+            isVi = isVi,
+            onApply = { custom ->
+                viewModel.updateSettings {
+                    it.copy(
+                        useCustomTheme = true,
+                        customTheme = custom,
+                        smartIconStyle = custom.iconStyle,
+                        iconShape = custom.iconShape
+                    )
+                }
+            },
+            onExportThemeFile = { custom ->
+                viewModel.updateSettings { it.copy(customTheme = custom) }
+                onExportThemeFile(custom)
+            },
+            onImportThemeFile = onImportThemeFile,
+            onDismiss = { showThemeStudio = false }
+        )
+    }
+
+    if (showFocusProfileEditor) {
+        FocusProfileEditorDialog(
+            initialProfiles = s.focusProfiles,
+            allApps = state.allApps.filter { !it.isHidden },
+            isVi = isVi,
+            onSave = { mode, cfg -> viewModel.saveFocusProfileConfig(mode, cfg) },
+            onDismiss = { showFocusProfileEditor = false }
+        )
     }
 
     // Minimalist bottom sheet picker

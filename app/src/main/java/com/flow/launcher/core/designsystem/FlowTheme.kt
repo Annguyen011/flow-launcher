@@ -394,15 +394,12 @@ fun FlowLauncherTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val effectivePreset = when (settings.focusProfile) {
-        FocusProfileMode.STUDY -> FlowThemePreset.NORDIC
-        FocusProfileMode.WORK -> FlowThemePreset.LUCIAN_LAB
-        FocusProfileMode.SLEEP -> FlowThemePreset.PURE_BLACK
-        FocusProfileMode.LEISURE, FocusProfileMode.OFF -> settings.themePreset
-    }
-    val accent = Color(if (settings.useCustomTheme) settings.customTheme.accentHex else settings.accentColorHex)
-    val isLightPreset = if (settings.useCustomTheme) {
-        settings.customTheme.isLight
+    val effective = settings.effectiveForActiveProfile()
+    val effectivePreset = effective.themePreset
+    val useCustom = effective.useCustomTheme
+    val accent = Color(if (useCustom) effective.customTheme.accentHex else effective.accentColorHex)
+    val isLightPreset = if (useCustom) {
+        effective.customTheme.isLight
     } else {
         effectivePreset == FlowThemePreset.SNOW_WHITE || effectivePreset == FlowThemePreset.PAPER_SEPIA
     }
@@ -414,8 +411,8 @@ fun FlowLauncherTheme(
         dynamicLightColorScheme(context)
     } else null
 
-    val (colorScheme, baseExt) = if (settings.useCustomTheme) {
-        val ct = settings.customTheme
+    val (colorScheme, baseExt) = if (useCustom) {
+        val ct = effective.customTheme
         if (ct.isLight) {
             highContrastLightScheme(
                 bg = Color(ct.backgroundHex),
@@ -439,7 +436,7 @@ fun FlowLauncherTheme(
         buildColorScheme(
             preset = effectivePreset,
             accent = accent,
-            useDynamic = settings.useDynamicColor,
+            useDynamic = effective.useDynamicColor,
             isSystemDark = !isLightPreset,
             dynamicDark = dynamicDark,
             dynamicLight = dynamicLight

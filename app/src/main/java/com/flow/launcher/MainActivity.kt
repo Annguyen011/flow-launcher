@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flow.launcher.core.designsystem.FlowLauncherTheme
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.AppViewLayoutOption
+import com.flow.launcher.core.preferences.CustomThemeConfig
 import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.data.settings.RestoreMode
@@ -94,10 +95,21 @@ class MainActivity : AppCompatActivity() {
         viewModel.refreshEnvironmentState()
     }
 
+    private var pendingThemeExportConfig: CustomThemeConfig? = null
+
     private val calendarPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) viewModel.refreshEnvironmentState()
+    }
+
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.updateSettings { it.copy(enableContactsSearch = true) }
+            Toast.makeText(this, "Contacts search enabled", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private val exportBackupLauncher = registerForActivityResult(
@@ -110,6 +122,20 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) viewModel.importBackup(uri)
+    }
+
+    private val exportThemeLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val cfg = pendingThemeExportConfig ?: viewModel.uiState.value.settings.customTheme
+        pendingThemeExportConfig = null
+        if (uri != null) viewModel.exportThemeConfig(this, uri, cfg)
+    }
+
+    private val importThemeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importThemeConfig(this, uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -214,6 +240,7 @@ class MainActivity : AppCompatActivity() {
                                 onToggleFocusMode = {
                                     viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
                                 },
+                                onCycleFocusProfile = viewModel::cycleFocusProfile,
                                 onOpenNotificationCenter = { showNotificationCenter = true },
                                 onDismissNotification = viewModel::dismissNotification
                             )
@@ -253,6 +280,11 @@ class MainActivity : AppCompatActivity() {
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onAppClick = { viewModel.launchApp(it, fromSearch = true) },
                                 onAppLongClick = viewModel::openAppMenu,
+                                onShortcutClick = viewModel::launchShortcut,
+                                onLoadShortcuts = viewModel::searchAppShortcuts,
+                                onRequestContactsPermission = {
+                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                },
                                 onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
                                 onClearHistory = viewModel::clearSearchHistory,
                                 onBack = viewModel::returnHome
@@ -280,6 +312,12 @@ class MainActivity : AppCompatActivity() {
                                 viewModel = viewModel,
                                 onExportBackup = { exportBackupLauncher.launch("flow-launcher-backup.json") },
                                 onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onExportThemeFile = { cfg ->
+                                    pendingThemeExportConfig = cfg
+                                    val safeName = cfg.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "custom" }
+                                    exportThemeLauncher.launch("flow-theme-$safeName.json")
+                                },
+                                onImportThemeFile = { importThemeLauncher.launch(arrayOf("application/json", "*/*")) },
                                 onBack = viewModel::returnHome
                             )
                         }

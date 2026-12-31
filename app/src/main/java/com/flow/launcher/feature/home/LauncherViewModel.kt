@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.flow.launcher.core.common.VietnameseTextUtils
 import com.flow.launcher.core.database.SearchHistoryDao
 import com.flow.launcher.core.database.SearchHistoryEntity
 import com.flow.launcher.core.database.WidgetSlotEntity
@@ -18,10 +19,14 @@ import com.flow.launcher.core.platform.LocaleHelper
 import com.flow.launcher.core.platform.WallpaperContrastHelper
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.core.preferences.CustomThemeConfig
+import com.flow.launcher.core.preferences.FocusProfileConfig
 import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.GestureAction
 import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.SettingsRepository
+import com.flow.launcher.core.preferences.defaultFocusProfiles
+import com.flow.launcher.feature.settings.ThemeStudioCodec
 import com.flow.launcher.data.apps.AppRepository
 import com.flow.launcher.data.apps.LaunchResult
 import com.flow.launcher.data.notifications.NotificationRepository
@@ -727,6 +732,83 @@ class LauncherViewModel @Inject constructor(
                 is RestoreResult.Failure -> {
                     _effects.tryEmit(LauncherEffect.Toast("Restore failed: ${res.reason}"))
                 }
+            }
+        }
+    }
+
+    fun cycleFocusProfile() {
+        val modes = FocusProfileMode.entries
+        val current = uiState.value.settings.focusProfile
+        val next = modes[(modes.indexOf(current) + 1) % modes.size]
+        updateSettings { it.copy(focusProfile = next) }
+    }
+
+    fun saveFocusProfileConfig(mode: FocusProfileMode, config: FocusProfileConfig) {
+        updateSettings { current ->
+            val merged = (defaultFocusProfiles() + current.focusProfiles).toMutableMap()
+            merged[mode] = config
+            current.copy(focusProfiles = merged)
+        }
+        _effects.tryEmit(LauncherEffect.Toast("Focus profile saved"))
+    }
+
+    suspend fun searchAppShortcuts(query: String, candidates: List<AppItem>): List<AppShortcutItem> {
+        val norm = VietnameseTextUtils.normalize(query).trim()
+        if (norm.length < 2) return emptyList()
+        val results = mutableListOf<AppShortcutItem>()
+        for (app in candidates.take(6)) {
+            val shortcuts = appRepository.getAppShortcuts(app)
+            for (sc in shortcuts) {
+                if (VietnameseTextUtils.normalize(sc.shortLabel).contains(norm) ||
+                    VietnameseTextUtils.normalize(sc.longLabel).contains(norm)
+                ) {
+                    results += sc
+                    if (results.size >= 5) return results
+                }
+            }
+        }
+        return results
+    }
+
+    fun exportThemeConfig(context: android.content.Context, uri: Uri, config: CustomThemeConfig) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val res = runCatching {
+                val payload = ThemeStudioCodec.encode(config)
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(payload.toByteArray(Charsets.UTF_8))
+                } ?: error("Cannot open output stream")
+            }
+            if (res.isSuccess) {
+                _effects.tryEmit(LauncherEffect.Toast("Theme exported"))
+            } else {
+                _effects.tryEmit(LauncherEffect.Toast("Theme export failed: ${res.exceptionOrNull()?.message}"))
+            }
+        }
+    }
+
+    fun importThemeConfig(context: android.content.Context, uri: Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val res = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size <= 64 * 1024) { "Theme file exceeds 64 KB" }
+                    String(bytes, Charsets.UTF_8)
+                } ?: error("Cannot read theme file")
+                ThemeStudioCodec.decode(raw).getOrThrow()
+            }
+            val parsed = res.getOrNull()
+            if (parsed != null) {
+                updateSettings {
+                    it.copy(
+                        useCustomTheme = true,
+                        customTheme = parsed,
+                        smartIconStyle = parsed.iconStyle,
+                        iconShape = parsed.iconShape
+                    )
+                }
+                _effects.tryEmit(LauncherEffect.Toast("Theme imported: ${parsed.name}"))
+            } else {
+                _effects.tryEmit(LauncherEffect.Toast("Invalid theme file: ${res.exceptionOrNull()?.message}"))
             }
         }
     }

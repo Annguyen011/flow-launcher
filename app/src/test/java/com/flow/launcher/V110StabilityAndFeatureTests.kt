@@ -1,8 +1,15 @@
 package com.flow.launcher
 
 import com.flow.launcher.core.common.QuickCalculator
+import com.flow.launcher.core.common.UniversalSearchProviders
 import com.flow.launcher.core.common.VietnameseTextUtils
+import com.flow.launcher.core.preferences.CustomThemeConfig
+import com.flow.launcher.core.preferences.FlowThemePreset
+import com.flow.launcher.core.preferences.FocusProfileConfig
+import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.LauncherSettings
+import com.flow.launcher.core.preferences.SmartIconStyle
+import com.flow.launcher.feature.settings.ThemeStudioCodec
 import com.flow.launcher.data.apps.AppRepository
 import com.flow.launcher.data.notifications.NotificationPrivacyFilter
 import com.flow.launcher.data.settings.BackupRestoreManager
@@ -119,5 +126,57 @@ class V110StabilityAndFeatureTests {
         assertTrue("500-app search took ${elapsedMs}ms, expected < 100ms", elapsedMs < 100.0)
         assertEquals('#', VietnameseTextUtils.alphabetBucket("🚀 Rocket"))
         assertEquals('#', VietnameseTextUtils.alphabetBucket(""))
+    }
+
+    @Test
+    fun themeStudioCodec_roundTripAndRejectsOversizedOrBadSchema() {
+        val cfg = CustomThemeConfig(
+            name = "Midnight Minimal",
+            backgroundHex = 0xFF05070B,
+            surfaceHex = 0xFF121620,
+            accentHex = 0xFF6EE7B7,
+            textHex = 0xFFFFFFFF,
+            isLight = false,
+            iconStyle = SmartIconStyle.OUTLINE
+        )
+        val encoded = ThemeStudioCodec.encode(cfg)
+        val decoded = ThemeStudioCodec.decode(encoded).getOrThrow()
+        assertEquals("Midnight Minimal", decoded.name)
+        assertEquals(SmartIconStyle.OUTLINE, decoded.iconStyle)
+        assertTrue(ThemeStudioCodec.decode("not json").isFailure)
+        assertTrue(ThemeStudioCodec.decode("""{"schemaVersion":99,"name":"bad"}""").isFailure)
+    }
+
+    @Test
+    fun universalSearch_findsVietnameseAndEnglishSystemSettings() {
+        val wifi = UniversalSearchProviders.searchSystemSettings("wifi")
+        assertTrue(wifi.any { it.id == "wifi" })
+        val battery = UniversalSearchProviders.searchSystemSettings("pin")
+        assertTrue(battery.any { it.id == "battery" })
+        val display = UniversalSearchProviders.searchSystemSettings("man hinh")
+        assertTrue(display.any { it.id == "display" })
+    }
+
+    @Test
+    fun focusProfile_effectiveSettingsAppliesDedicatedThemeAndWidgets() {
+        val base = LauncherSettings(
+            themePreset = FlowThemePreset.LUCIAN_LAB,
+            focusProfile = FocusProfileMode.STUDY,
+            focusProfiles = mapOf(
+                FocusProfileMode.STUDY to FocusProfileConfig(
+                    themePreset = FlowThemePreset.NORDIC,
+                    appKeys = setOf("notion.id/Main#0"),
+                    showClock = true,
+                    showCalendarWidget = true,
+                    showWeatherWidget = false,
+                    showMusicWidget = false
+                )
+            )
+        )
+        val eff = base.effectiveForActiveProfile()
+        assertEquals(FlowThemePreset.NORDIC, eff.themePreset)
+        assertTrue(eff.showCalendarWidget)
+        assertFalse(eff.showWeatherWidget)
+        assertFalse(eff.showMusicWidget)
     }
 }
