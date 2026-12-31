@@ -61,7 +61,9 @@ import com.flow.launcher.core.preferences.HomeAlignmentOption
 import com.flow.launcher.data.widgets.WidgetHostManager
 import com.flow.launcher.domain.model.AppItem
 import com.flow.launcher.domain.model.FolderModel
+import com.flow.launcher.domain.model.LauncherNotification
 import com.flow.launcher.feature.home.components.AppRowItem
+import com.flow.launcher.feature.notifications.TopNotificationPill
 import com.flow.launcher.feature.widgets.AppWidgetStackView
 import com.flow.launcher.feature.widgets.FlowClockHeader
 import kotlin.math.abs
@@ -90,6 +92,8 @@ fun HomeScreen(
     onGestureDoubleTap: () -> Unit,
     onGestureLongPress: () -> Unit,
     onToggleFocusMode: () -> Unit,
+    onOpenNotificationCenter: () -> Unit = {},
+    onDismissNotification: (LauncherNotification) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings = state.settings
@@ -158,6 +162,16 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(start = contentPaddingStart, end = contentPaddingEnd)
         ) {
+            // Sleek Lucian.lab top notification pill (appears only when unread notifications exist)
+            if (settings.showNotificationPreviews && !settings.ultraMinimalMode) {
+                TopNotificationPill(
+                    notificationsByPackage = state.notificationsByPackage,
+                    hideSensitive = settings.hideSensitiveNotificationContent,
+                    onOpenCenter = onOpenNotificationCenter,
+                    onDismissTop = onDismissNotification
+                )
+            }
+
             // Focus Mode indicator or Default Launcher subtle prompt
             Row(
                 modifier = Modifier

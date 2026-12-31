@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flow.launcher.core.designsystem.FlowLauncherTheme
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.AppViewLayoutOption
+import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.feature.applist.AlphabetScrubber
 import com.flow.launcher.feature.applist.AppListScreen
@@ -43,6 +45,7 @@ import com.flow.launcher.feature.home.HomeScreen
 import com.flow.launcher.feature.home.LauncherDestination
 import com.flow.launcher.feature.home.LauncherEffect
 import com.flow.launcher.feature.home.LauncherViewModel
+import com.flow.launcher.feature.notifications.NotificationCenterSheet
 import com.flow.launcher.feature.onboarding.OnboardingScreen
 import com.flow.launcher.feature.recents.RecentsDeckScreen
 import com.flow.launcher.feature.search.SearchScreen
@@ -132,6 +135,16 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             var appListInitialLetter by remember { mutableStateOf<Char?>(null) }
+            var showNotificationCenter by remember { mutableStateOf(false) }
+
+            // Auto-sync system status bar & navigation bar icon colors with active theme
+            val isLightTheme = state.settings.themePreset == FlowThemePreset.SNOW_WHITE ||
+                state.settings.themePreset == FlowThemePreset.PAPER_SEPIA
+            LaunchedEffect(isLightTheme) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = isLightTheme
+                controller.isAppearanceLightNavigationBars = isLightTheme
+            }
 
             LaunchedEffect(Unit) {
                 viewModel.effects.collect { effect ->
@@ -199,7 +212,9 @@ class MainActivity : AppCompatActivity() {
                                 onGestureLongPress = { viewModel.executeGesture(state.settings.longPressHomeAction) },
                                 onToggleFocusMode = {
                                     viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
-                                }
+                                },
+                                onOpenNotificationCenter = { showNotificationCenter = true },
+                                onDismissNotification = viewModel::dismissNotification
                             )
                         }
 
@@ -363,6 +378,24 @@ class MainActivity : AppCompatActivity() {
                         onCreateFolder = { name -> viewModel.createFolder(name) },
                         onOpenFolder = { folder -> viewModel.openFolder(folder.id) },
                         onOpenNotification = viewModel::openNotification
+                    )
+                }
+
+                if (showNotificationCenter) {
+                    NotificationCenterSheet(
+                        notificationsByPackage = state.notificationsByPackage,
+                        allApps = state.allApps,
+                        iconCache = viewModel.iconCache,
+                        hasAccess = viewModel.hasNotificationAccess(),
+                        hideSensitive = state.settings.hideSensitiveNotificationContent,
+                        onGrantAccess = {
+                            showNotificationCenter = false
+                            viewModel.openNotificationAccess()
+                        },
+                        onOpenNotification = viewModel::openNotification,
+                        onDismissNotification = viewModel::dismissNotification,
+                        onReplyNotification = viewModel::replyNotification,
+                        onDismiss = { showNotificationCenter = false }
                     )
                 }
 
