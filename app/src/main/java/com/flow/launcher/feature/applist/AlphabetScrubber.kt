@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,10 +40,11 @@ import androidx.compose.ui.unit.sp
 import com.flow.launcher.core.designsystem.LocalFlowColors
 
 /**
- * Ultra-smooth 60fps one-handed Alphabet Navigation scrubber:
- * - Single unified awaitEachGesture loop (zero gesture conflict / zero first-frame hitch).
- * - GPU-accelerated graphicsLayer translationY + spring scale/alpha (zero layout pass on drag).
- * - Teardrop bubble tracks the finger directly beside the rail.
+ * Continuous proportional scrollbar slider + A-Z quick index with GPU-accelerated teardrop bubble.
+ *
+ * - Slides pixel-by-pixel via [onFractionChanged] (no choppy letter-to-letter jumping!).
+ * - Shows a sleek Lucian.lab scrollbar track & thumb that tracks list scroll progress in real time.
+ * - Teardrop bubble tracks the finger directly beside the rail with 0 recompositions on GPU.
  */
 @Composable
 fun AlphabetScrubber(
@@ -50,6 +52,9 @@ fun AlphabetScrubber(
     hapticEnabled: Boolean,
     sensitivity: Float,
     isOnRight: Boolean = true,
+    scrollProgress: () -> Float = { 0f },
+    activeLetterOverride: Char? = null,
+    onFractionChanged: ((Float) -> Unit)? = null,
     onLetterSelected: (Char) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -62,14 +67,17 @@ fun AlphabetScrubber(
 
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
     var isTouching by remember { mutableStateOf(false) }
-    var activeLetter by remember { mutableStateOf<Char?>(null) }
+    var internalLetter by remember { mutableStateOf<Char?>(null) }
     var targetTouchY by remember { mutableFloatStateOf(0f) }
 
     val bubbleSizeDp = 52.dp
     val bubbleSizePx = with(density) { bubbleSizeDp.toPx() }
-    val horizontalGapPx = with(density) { 44.dp.toPx() }
+    val thumbHeightDp = 42.dp
+    val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
+    val horizontalGapPx = with(density) { 46.dp.toPx() }
 
-    // State objects read ONLY inside graphicsLayer -> ZERO recomposition at 60/120fps!
+    val displayLetter = activeLetterOverride ?: internalLetter
+
     val smoothYState = animateFloatAsState(
         targetValue = targetTouchY,
         animationSpec = spring(
@@ -79,7 +87,7 @@ fun AlphabetScrubber(
         label = "scrubber_y"
     )
     val bubbleScaleState = animateFloatAsState(
-        targetValue = if (isTouching && activeLetter != null) 1f else 0.72f,
+        targetValue = if (isTouching && displayLetter != null) 1f else 0.72f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
@@ -87,28 +95,35 @@ fun AlphabetScrubber(
         label = "scrubber_scale"
     )
     val bubbleAlphaState = animateFloatAsState(
-        targetValue = if (isTouching && activeLetter != null) 1f else 0f,
+        targetValue = if (isTouching && displayLetter != null) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "scrubber_alpha"
     )
 
-    fun indexForY(y: Float): Int {
-        val normalized = (y / containerHeightPx.coerceAtLeast(1f)).coerceIn(0f, 0.9999f)
-        val adjusted = (0.5f + (normalized - 0.5f) * sensitivity.coerceIn(0.6f, 1.6f))
-            .coerceIn(0f, 0.9999f)
-        return (adjusted * letters.size).toInt().coerceIn(0, letters.lastIndex)
+    fun fractionForY(y: Float): Float {
+        val raw = (y / containerHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        return (0.5f + (raw - 0.5f) * sensitivity.coerceIn(0.6f, 1.6f)).coerceIn(0f, 1f)
     }
 
     fun updateAtY(y: Float) {
         val half = bubbleSizePx / 2f
         targetTouchY = y.coerceIn(half, (containerHeightPx - half).coerceAtLeast(half))
-        val letter = letters[indexForY(y)]
-        if (letter != activeLetter) {
-            activeLetter = letter
+        val fraction = fractionForY(y)
+
+        if (onFractionChanged != null) {
+            onFractionChanged(fraction)
+        }
+
+        val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
+        val letter = letters[idx]
+        if (letter != internalLetter) {
+            internalLetter = letter
             if (hapticEnabled) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
-            onLetterSelected(letter)
+            if (onFractionChanged == null) {
+                onLetterSelected(letter)
+            }
         }
     }
 
@@ -116,13 +131,13 @@ fun AlphabetScrubber(
         modifier = modifier.fillMaxHeight(),
         contentAlignment = if (isOnRight) Alignment.TopEnd else Alignment.TopStart
     ) {
-        // Unified single-pass gesture rail — never conflicts or drops frames
-        Column(
+        // Touch area + sleek vertical scrollbar track + thumb + subtle A-Z marks
+        Box(
             modifier = Modifier
-                .width(34.dp)
+                .width(36.dp)
                 .fillMaxHeight()
                 .onSizeChanged { containerHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                .pointerInput(letters, sensitivity, hapticEnabled) {
+                .pointerInput(letters, sensitivity, hapticEnabled, onFractionChanged) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
@@ -142,22 +157,71 @@ fun AlphabetScrubber(
                         isTouching = false
                     }
                 }
-                .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            letters.forEach { ch ->
-                val isSelected = isTouching && ch == activeLetter
-                Text(
-                    text = ch.toString(),
-                    fontSize = if (isSelected) 13.sp else 10.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else flowColors.wallpaperTextSecondary
-                )
+            // Subtle scrollbar track on outer edge
+            Box(
+                modifier = Modifier
+                    .align(if (isOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 4.dp, vertical = 10.dp)
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+            )
+
+            // Smooth GPU-tracked scrollbar thumb pill
+            Box(
+                modifier = Modifier
+                    .align(if (isOnRight) Alignment.TopEnd else Alignment.TopStart)
+                    .padding(horizontal = 3.dp)
+                    .graphicsLayer {
+                        val maxTravel = (containerHeightPx - thumbHeightPx).coerceAtLeast(0f)
+                        val progress = if (isTouching) {
+                            ((smoothYState.value - bubbleSizePx / 2f) /
+                                (containerHeightPx - bubbleSizePx).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        } else {
+                            scrollProgress().coerceIn(0f, 1f)
+                        }
+                        translationY = progress * maxTravel
+                        scaleX = if (isTouching) 1.35f else 1f
+                    }
+                    .width(5.dp)
+                    .height(thumbHeightDp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+
+            // Compact A-Z guide letters beside the track
+            Column(
+                modifier = Modifier
+                    .align(if (isOnRight) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(
+                        start = if (isOnRight) 4.dp else 12.dp,
+                        end = if (isOnRight) 12.dp else 4.dp,
+                        top = 8.dp,
+                        bottom = 8.dp
+                    )
+                    .fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly
+            ) {
+                letters.forEach { ch ->
+                    val isSelected = isTouching && ch == displayLetter
+                    Text(
+                        text = ch.toString(),
+                        fontSize = if (isSelected) 12.sp else 9.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            flowColors.wallpaperTextSecondary.copy(alpha = 0.72f)
+                        }
+                    )
+                }
             }
         }
 
-        // GPU-only teardrop indicator (zero relayout while sliding)
+        // GPU-only teardrop indicator right beside the finger
         val teardropShape = remember(isOnRight) {
             if (isOnRight) {
                 RoundedCornerShape(
@@ -176,26 +240,24 @@ fun AlphabetScrubber(
             }
         }
 
-        val displayChar = activeLetter
-        if (displayChar != null) {
+        if (displayLetter != null) {
             Box(
                 modifier = Modifier
                     .graphicsLayer {
-                        val a = bubbleAlphaState.value
                         translationX = if (isOnRight) -horizontalGapPx else horizontalGapPx
                         translationY = smoothYState.value - bubbleSizePx / 2f
                         scaleX = bubbleScaleState.value
                         scaleY = bubbleScaleState.value
-                        alpha = a
+                        alpha = bubbleAlphaState.value
                     }
                     .size(bubbleSizeDp)
                     .clip(teardropShape)
-                    .background(flowColors.panelSurface.copy(alpha = 0.94f))
-                    .border(1.dp, Color.White.copy(alpha = 0.24f), teardropShape),
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), teardropShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = displayChar.toString(),
+                    text = displayLetter.toString(),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.primary
                 )

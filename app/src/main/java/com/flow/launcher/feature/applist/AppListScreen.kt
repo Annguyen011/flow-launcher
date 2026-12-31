@@ -28,13 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,9 +66,11 @@ fun AppListScreen(
     modifier: Modifier = Modifier
 ) {
     val settings = state.settings
-    val flowColors = LocalFlowColors.current
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val estimatedRowHeightPx = remember(settings.iconSizeDp, settings.appSpacingDp, density) {
+        with(density) { (settings.iconSizeDp + settings.appSpacingDp + 16).coerceAtLeast(48).dp.toPx() }
+    }
 
     val (rows, letterToIndex, availableLetters) = remember(state.visibleApps, settings.appSortOrder) {
         if (settings.appSortOrder == AppSortOrder.FREQUENCY) {
@@ -201,22 +202,44 @@ fun AppListScreen(
                     }
                 }
 
-                if (settings.showAlphabetScrollbar && availableLetters.isNotEmpty()) {
+                if (settings.showAlphabetScrollbar && rows.isNotEmpty()) {
+                    val currentVisibleLetter by remember(rows) {
+                        derivedStateOf {
+                            val idx = listState.firstVisibleItemIndex.coerceIn(0, rows.lastIndex)
+                            when (val r = rows[idx]) {
+                                is AppListRow.Header -> r.letter
+                                is AppListRow.Entry -> r.app.alphabetBucket
+                            }
+                        }
+                    }
+
                     AlphabetScrubber(
                         availableLetters = availableLetters,
                         hapticEnabled = settings.hapticFeedback,
                         sensitivity = settings.alphabetSensitivity,
                         isOnRight = scrubberOnRight,
+                        activeLetterOverride = currentVisibleLetter,
+                        scrollProgress = {
+                            val total = rows.size
+                            val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                            val maxIdx = (total - visible).coerceAtLeast(1)
+                            (listState.firstVisibleItemIndex.toFloat() / maxIdx).coerceIn(0f, 1f)
+                        },
+                        onFractionChanged = { fraction ->
+                            val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                            val maxScrollable = (rows.size - visible).coerceAtLeast(0)
+                            val exact = fraction * maxScrollable
+                            val targetIdx = exact.toInt().coerceIn(0, maxScrollable)
+                            val offsetPx = ((exact - targetIdx) * estimatedRowHeightPx).toInt()
+                            listState.requestScrollToItem(targetIdx, offsetPx)
+                        },
                         onLetterSelected = { ch ->
                             val idx = letterToIndex[ch]
-                            if (idx != null) {
-                                // Synchronous zero-coroutine scroll request for instant 1-frame jump
-                                listState.requestScrollToItem(idx)
-                            }
+                            if (idx != null) listState.requestScrollToItem(idx)
                         },
                         modifier = Modifier
                             .align(if (scrubberOnRight) Alignment.CenterEnd else Alignment.CenterStart)
-                            .fillMaxHeight(0.86f)
+                            .fillMaxHeight(0.88f)
                     )
                 }
             }
