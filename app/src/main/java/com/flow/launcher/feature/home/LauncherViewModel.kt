@@ -2,7 +2,13 @@ package com.flow.launcher.feature.home
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.min
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -1039,6 +1045,77 @@ class LauncherViewModel @Inject constructor(
     fun openUsageAccess() = _effects.tryEmit(LauncherEffect.OpenUsageAccessSettings)
     fun openAccessibilitySettings() = _effects.tryEmit(LauncherEffect.OpenAccessibilitySettings)
     fun requestCalendarPermission() = _effects.tryEmit(LauncherEffect.RequestCalendarPermission)
+
+    /**
+     * Decodes a user-selected image URI safely on IO, center-crops to a crisp 256x256 square,
+     * and stores it in app-private storage so it persists cleanly across reboots without storage permissions.
+     */
+    fun saveUserAvatar(context: Context, sourceUri: Uri) {
+        viewModelScope.launch {
+            val savedPath = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val cr = context.contentResolver
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    cr.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val rawW = bounds.outWidth
+                    val rawH = bounds.outHeight
+                    if (rawW <= 0 || rawH <= 0) return@runCatching null
+
+                    var sample = 1
+                    val target = 256
+                    while (rawW / (sample * 2) >= target && rawH / (sample * 2) >= target) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val decoded = cr.openInputStream(sourceUri)?.use {
+                        BitmapFactory.decodeStream(it, null, opts)
+                    } ?: return@runCatching null
+
+                    val side = min(decoded.width, decoded.height)
+                    val x = (decoded.width - side) / 2
+                    val y = (decoded.height - side) / 2
+                    val cropped = Bitmap.createBitmap(decoded, x, y, side, side)
+                    if (cropped != decoded) decoded.recycle()
+                    val scaled = if (side != target) {
+                        Bitmap.createScaledBitmap(cropped, target, target, true).also {
+                            if (it != cropped) cropped.recycle()
+                        }
+                    } else cropped
+
+                    val outFile = File(context.filesDir, "user_avatar.jpg")
+                    FileOutputStream(outFile).use { fos ->
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                    }
+                    scaled.recycle()
+                    outFile.absolutePath
+                }.getOrNull()
+            }
+            if (savedPath != null) {
+                updateSettings {
+                    it.copy(
+                        userAvatarPath = savedPath,
+                        userAvatarUpdatedAt = System.currentTimeMillis()
+                    )
+                }
+                _effects.tryEmit(LauncherEffect.Toast("Đã cập nhật ảnh đại diện"))
+            } else {
+                _effects.tryEmit(LauncherEffect.Toast("Không thể đọc ảnh đã chọn"))
+            }
+        }
+    }
+
+    fun clearUserAvatar(context: Context) {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { File(context.filesDir, "user_avatar.jpg").delete() }
+            }
+            updateSettings { it.copy(userAvatarPath = "", userAvatarUpdatedAt = 0L) }
+            _effects.tryEmit(LauncherEffect.Toast("Đã đặt lại ảnh đại diện"))
+        }
+    }
 }
 
 private data class CoreBundle(

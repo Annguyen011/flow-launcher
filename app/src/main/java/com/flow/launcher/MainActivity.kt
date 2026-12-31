@@ -139,6 +139,12 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) viewModel.importThemeConfig(this, uri)
     }
 
+    private val pickAvatarLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.saveUserAvatar(this, uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -254,7 +260,21 @@ class MainActivity : AppCompatActivity() {
                                 onReorderHomeCards = { newOrder ->
                                     viewModel.updateSettings { it.copy(homeCardOrder = newOrder) }
                                 },
-                                onReorderFavorites = viewModel::reorderFavorites
+                                onReorderFavorites = viewModel::reorderFavorites,
+                                onPickAvatar = {
+                                    viewModel.markAwaitingActivityResult(true)
+                                    pickAvatarLauncher.launch("image/*")
+                                },
+                                onClearAvatar = { viewModel.clearUserAvatar(this@MainActivity) },
+                                onSelectThemePreset = { preset ->
+                                    viewModel.updateSettings {
+                                        it.copy(
+                                            themePreset = preset,
+                                            useCustomTheme = false,
+                                            useThemeWallpaper = true
+                                        )
+                                    }
+                                }
                             )
                         }
 

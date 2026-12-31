@@ -198,6 +198,8 @@ data class LauncherSettings(
     // Home Screen & Smart Home
     val homeAlignment: HomeAlignmentOption = HomeAlignmentOption.BOTTOM_ONE_HANDED,
     val homeCardOrder: List<String> = DEFAULT_HOME_CARD_ORDER,
+    val userAvatarPath: String = "",
+    val userAvatarUpdatedAt: Long = 0L,
     val showClock: Boolean = true,
     val clockStyle: ClockStyleOption = ClockStyleOption.DIGITAL_MINIMAL,
     val use24HourClock: Boolean = true,

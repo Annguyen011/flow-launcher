@@ -1,5 +1,6 @@
 package com.flow.launcher.feature.home
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +43,9 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
@@ -50,18 +54,25 @@ import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.flow.launcher.core.common.UniversalSearchProviders
+import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.defaultFocusProfiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -130,6 +141,9 @@ fun HomeScreen(
     onDismissNotification: (LauncherNotification) -> Unit = {},
     onReorderHomeCards: (List<String>) -> Unit = {},
     onReorderFavorites: (List<String>) -> Unit = {},
+    onPickAvatar: () -> Unit = {},
+    onClearAvatar: () -> Unit = {},
+    onSelectThemePreset: (FlowThemePreset) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings = state.settings
@@ -150,6 +164,21 @@ fun HomeScreen(
     }
 
     var isEditMode by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var avatarBitmap by remember(settings.userAvatarPath, settings.userAvatarUpdatedAt) {
+        mutableStateOf<ImageBitmap?>(null)
+    }
+    LaunchedEffect(settings.userAvatarPath, settings.userAvatarUpdatedAt) {
+        avatarBitmap = if (settings.userAvatarPath.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = File(settings.userAvatarPath)
+                    if (file.exists()) BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() else null
+                }.getOrNull()
+            }
+        } else null
+    }
+
     var cardOrder by remember(settings.homeCardOrder) {
         mutableStateOf(settings.normalizedHomeCardOrder())
     }
@@ -160,12 +189,13 @@ fun HomeScreen(
     var dragDx by remember { mutableFloatStateOf(0f) }
     var dragDy by remember { mutableFloatStateOf(0f) }
 
+    // Bright, airy, easy-on-the-eyes atmospheric scrim that preserves wallpaper clarity & crisp text legibility
     val scrimGradient = remember(flowColors.wallpaperScrim) {
         val base = flowColors.wallpaperScrim
         Brush.verticalGradient(
-            0.0f to base.copy(alpha = (base.alpha * 1.15f).coerceAtMost(0.75f)),
-            0.42f to base.copy(alpha = (base.alpha * 0.45f).coerceAtLeast(0.05f)),
-            1.0f to base.copy(alpha = (base.alpha * 1.45f).coerceAtMost(0.82f))
+            0.0f to base.copy(alpha = (base.alpha * 0.85f).coerceAtMost(0.55f)),
+            0.45f to base.copy(alpha = (base.alpha * 0.28f).coerceAtLeast(0.03f)),
+            1.0f to base.copy(alpha = (base.alpha * 1.10f).coerceAtMost(0.65f))
         )
     }
 
@@ -218,9 +248,7 @@ fun HomeScreen(
         val contentPaddingStart = if (settings.showAlphabetScrollbar && !scrubberOnRight) 38.dp else 0.dp
 
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = contentPaddingStart, end = contentPaddingEnd)
+            modifier = Modifier.fillMaxSize()
         ) {
             // Sleek Lucian.lab top notification pill (appears only when unread notifications exist)
             if (settings.showNotificationPreviews && !settings.ultraMinimalMode) {
@@ -232,70 +260,125 @@ fun HomeScreen(
                 )
             }
 
-            // Top Control Row: Multi (Recents) Horizontal Pill on Top-Left + Edit Cards & Focus on Top-Right
-            // Keeps the left edge completely free so the Clock sits flush to the left!
+            // Full-width Airy Top Control Row:
+            // Left (flush 12dp): Custom Profile Avatar + Multi (Recents) Pill
+            // Right (flush 12dp): 6-Dot Card Reorder + Quick Theme / Focus + Default Home badge
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = FlowSpacing.md, end = FlowSpacing.lg, top = FlowSpacing.xs, bottom = FlowSpacing.xs),
+                    .padding(horizontal = FlowSpacing.md, vertical = FlowSpacing.xs),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Multi / Recents Horizontal Pill (moved to top!)
-                if (!settings.ultraMinimalMode) {
-                    val railApps = state.recentApps.take(4)
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(flowColors.panelSurface.copy(alpha = 0.54f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-                            .clickable(onClick = onOpenRecents)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Layers,
-                            contentDescription = "Multitasking",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        if (railApps.isNotEmpty()) {
-                            railApps.forEach { app ->
-                                HomeMiniAppIcon(
-                                    app = app,
-                                    settings = settings,
-                                    iconCache = iconCache,
-                                    sizeDp = 22,
-                                    onClick = onOpenRecents
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = if (isVi) "Đa nhiệm" else "Multi",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = flowColors.wallpaperTextSecondary
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
-                // Right cluster: Drag-Edit Cards button + Focus Profile + Default Launcher badge
+                // Left cluster: User Avatar + Multi Pill
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!settings.ultraMinimalMode) {
+                        // Circular User Avatar (1-tap opens Profile Photo & Quick Theme Studio)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(flowColors.panelSurface.copy(alpha = 0.56f))
+                                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                .clickable { showProfileSheet = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (avatarBitmap != null) {
+                                Image(
+                                    bitmap = avatarBitmap!!,
+                                    contentDescription = if (isVi) "Ảnh đại diện" else "Profile Avatar",
+                                    contentScale = ContentScale.Crop,
+                                    filterQuality = FilterQuality.Medium,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = if (isVi) "Ảnh đại diện" else "Profile Avatar",
+                                    tint = flowColors.wallpaperTextPrimary.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+
+                        // Multi / Recents Horizontal Pill
+                        val railApps = state.recentApps.take(4)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(flowColors.panelSurface.copy(alpha = 0.50f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                                .clickable(onClick = onOpenRecents)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Layers,
+                                contentDescription = "Multitasking",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            if (railApps.isNotEmpty()) {
+                                railApps.forEach { app ->
+                                    HomeMiniAppIcon(
+                                        app = app,
+                                        settings = settings,
+                                        iconCache = iconCache,
+                                        sizeDp = 22,
+                                        onClick = onOpenRecents
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = if (isVi) "Đa nhiệm" else "Multi",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = flowColors.wallpaperTextSecondary
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+                }
+
+                // Right cluster (truly flush right 12dp!): 6-dot Drag-Edit + Theme/Focus + Default Launcher
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!settings.ultraMinimalMode) {
+                        // Quick Theme & Avatar button
                         Surface(
                             shape = CircleShape,
-                            color = if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else flowColors.panelSurface.copy(alpha = 0.45f),
+                            color = flowColors.panelSurface.copy(alpha = 0.48f),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .clickable { showProfileSheet = true }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Palette,
+                                    contentDescription = if (isVi) "Đổi theme & ảnh đại diện" else "Theme & Avatar",
+                                    tint = flowColors.wallpaperTextPrimary.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // 6-Dot Card Reorder toggle
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else flowColors.panelSurface.copy(alpha = 0.48f),
                             modifier = Modifier
                                 .size(36.dp)
                                 .border(
                                     0.75.dp,
-                                    if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f),
+                                    if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f),
                                     CircleShape
                                 )
                                 .clickable {
@@ -309,7 +392,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = if (isEditMode) Icons.Outlined.Check else Icons.Outlined.DragIndicator,
                                     contentDescription = if (isVi) "Chỉnh vị trí thẻ" else "Edit home cards",
-                                    tint = if (isEditMode) MaterialTheme.colorScheme.primary else flowColors.wallpaperTextSecondary,
+                                    tint = if (isEditMode) MaterialTheme.colorScheme.primary else flowColors.wallpaperTextPrimary.copy(alpha = 0.9f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -328,10 +411,10 @@ fun HomeScreen(
                         val isActive = activeProfile != FocusProfileMode.OFF || settings.focusModeEnabled
                         Surface(
                             shape = CircleShape,
-                            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else flowColors.panelSurface.copy(alpha = 0.45f),
+                            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else flowColors.panelSurface.copy(alpha = 0.48f),
                             modifier = Modifier
                                 .size(36.dp)
-                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
                                 .clickable {
                                     if (activeProfile != FocusProfileMode.OFF || !settings.focusModeEnabled) onCycleFocusProfile() else onToggleFocusMode()
                                 }
@@ -340,7 +423,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = profileIcon,
                                     contentDescription = "Focus Mode",
-                                    tint = if (isActive) MaterialTheme.colorScheme.primary else flowColors.wallpaperTextSecondary,
+                                    tint = if (isActive) MaterialTheme.colorScheme.primary else flowColors.wallpaperTextPrimary.copy(alpha = 0.85f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -374,7 +457,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = FlowSpacing.md, end = FlowSpacing.lg, bottom = FlowSpacing.xs)
+                        .padding(horizontal = FlowSpacing.md, vertical = FlowSpacing.xs)
                         .clip(RoundedCornerShape(14.dp))
                         .background(flowColors.panelSurface.copy(alpha = 0.72f))
                         .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
@@ -481,11 +564,12 @@ fun HomeScreen(
             val swapThresholdPx = with(density) { 54.dp.toPx() }
             val favSwapThresholdPx = with(density) { 42.dp.toPx() }
 
-            // Main scrollable minimalist area with reorderable Home cards
+            // Main scrollable minimalist area with reorderable Home cards (respects Alphabet Scrubber edge)
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(start = contentPaddingStart, end = contentPaddingEnd),
                 contentPadding = PaddingValues(top = FlowSpacing.sm, bottom = FlowSpacing.lg),
                 verticalArrangement = when (settings.homeAlignment) {
                     HomeAlignmentOption.BOTTOM_ONE_HANDED -> Arrangement.Bottom
@@ -770,6 +854,209 @@ fun HomeScreen(
                 )
             }
         }
+        }
+
+        if (showProfileSheet) {
+            ProfileAndThemeDialog(
+                avatarBitmap = avatarBitmap,
+                hasCustomAvatar = settings.userAvatarPath.isNotBlank(),
+                currentPreset = effectiveSettings.themePreset,
+                isVi = isVi,
+                onPickAvatar = {
+                    showProfileSheet = false
+                    onPickAvatar()
+                },
+                onClearAvatar = {
+                    onClearAvatar()
+                },
+                onSelectTheme = { preset ->
+                    onSelectThemePreset(preset)
+                },
+                onDismiss = { showProfileSheet = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileAndThemeDialog(
+    avatarBitmap: ImageBitmap?,
+    hasCustomAvatar: Boolean,
+    currentPreset: FlowThemePreset,
+    isVi: Boolean,
+    onPickAvatar: () -> Unit,
+    onClearAvatar: () -> Unit,
+    onSelectTheme: (FlowThemePreset) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val presets = remember {
+        listOf(
+            Triple(FlowThemePreset.LUCIAN_LAB, "Lucian Lab", Color(0xFF141821) to Color(0xFF7DD3FC)),
+            Triple(FlowThemePreset.SNOW_WHITE, "Snow White", Color(0xFFF6F7FB) to Color(0xFF2563EB)),
+            Triple(FlowThemePreset.PAPER_SEPIA, "Warm Paper", Color(0xFFF5EFE6) to Color(0xFFB45309)),
+            Triple(FlowThemePreset.NORDIC, "Nordic", Color(0xFF1B2430) to Color(0xFF93C5FD)),
+            Triple(FlowThemePreset.TOKYO_NIGHT, "Tokyo Night", Color(0xFF16162A) to Color(0xFFC084FC)),
+            Triple(FlowThemePreset.PURE_BLACK, "AMOLED", Color(0xFF000000) to Color(0xFFE5E7EB))
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(28.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Large Circular Avatar with camera overlay badge
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clickable(onClick = onPickAvatar),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (avatarBitmap != null) {
+                            Image(
+                                bitmap = avatarBitmap,
+                                contentDescription = if (isVi) "Ảnh đại diện" else "Avatar",
+                                contentScale = ContentScale.Crop,
+                                filterQuality = FilterQuality.Medium,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoCamera,
+                            contentDescription = if (isVi) "Đổi ảnh" else "Change photo",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                // Avatar action buttons
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onPickAvatar)
+                    ) {
+                        Text(
+                            text = if (isVi) "Đổi ảnh đại diện" else "Change Avatar",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                    if (hasCustomAvatar) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable(onClick = onClearAvatar)
+                        ) {
+                            Text(
+                                text = if (isVi) "Xóa ảnh" else "Remove",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Quick Theme Switcher Section
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (isVi) "Giao diện nhanh" else "Quick Theme",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        presets.forEach { (preset, label, colors) ->
+                            val selected = preset == currentPreset
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    )
+                                    .border(
+                                        width = if (selected) 1.5.dp else 0.75.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable { onSelectTheme(preset) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.first)
+                                        .border(2.dp, colors.second, CircleShape)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
