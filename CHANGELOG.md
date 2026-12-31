@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.3] - 2027-01-01
+
+### Added & Improved
+- **Airy Edge-to-Edge Top Control Bar**: Moved the Multi (Recents) pill to the top-left row and removed the 44dp left vertical rail so the Clock and app list sit cleanly flush to the left (`12dp`). Aligned the Quick Theme (`🎨`), 6-dot Card Reorder (`⋮⋮`), and Focus buttons flush to the right edge (`12dp`), outside the A–Z scrubber padding.
+- **Drag-to-Reorder Home Cards & Favorites**: Tap the 6-dot button (`⋮⋮`) or long-press the Clock to drag and reorder Home sections (`Clock`, `Smart Suggestions`, `Widgets`, `Folders`, `Favorites`, `Recent Apps`) and individual favorite apps directly on the Home screen with haptic feedback and instant persistence (`homeCardOrder`).
+- **Custom Profile Avatar & Quick Theme Sheet**: Tap the circular Avatar on the top-left (or `🎨` on the top-right) to pick any personal photo from the gallery (center-cropped to a lightweight local `256×256` JPEG with zero storage permissions) and switch between 6 curated themes (*Lucian Lab, Snow White, Warm Paper, Nordic, Tokyo Night, AMOLED*) in one tap.
+- **Android System Recents Sync**: Automatically syncs the Multi pill and Recents Deck on every `onResume()` using `ApplicationInfo.FLAG_STOPPED` (auto-pruning force-stopped apps without extra permissions) and `UsageStatsManager.queryEvents()` (syncing apps opened outside Flow when Usage Access is granted), plus a live sync status banner inside Recents Deck.
+- **Brighter, Calmer Visual Polish**: Softened the atmospheric wallpaper scrim for cleaner brightness and comfortable daily readability.
+
+---
+
 ## [1.1.2] - 2027-01-01
 
 ### Fixed (P0 — Stability, Recents, Stealth Vault & Lifecycle)
