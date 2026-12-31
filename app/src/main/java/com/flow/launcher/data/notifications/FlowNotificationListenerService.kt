@@ -63,8 +63,23 @@ class FlowNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn != null && sbn.packageName in NotificationBridge.hiddenPackages && sbn.isClearable) {
+            runCatching { cancelNotification(sbn.key) }
+        }
         syncAllNotifications()
         refreshMediaSession()
+    }
+
+    fun purgeHiddenNotifications() {
+        val hidden = NotificationBridge.hiddenPackages
+        if (hidden.isEmpty()) return
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        for (sbn in active) {
+            if (sbn.packageName in hidden && sbn.isClearable) {
+                runCatching { cancelNotification(sbn.key) }
+            }
+        }
+        syncAllNotifications()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -78,11 +93,12 @@ class FlowNotificationListenerService : NotificationListenerService() {
         val deviceLocked = keyguard?.isDeviceLocked == true
         val um = getSystemService(UserManager::class.java)
 
+        val hiddenPkgs = NotificationBridge.hiddenPackages
         val mapped = active
             .filter { sbn ->
                 val flags = sbn.notification.flags
                 val isGroupSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0
-                !isGroupSummary && sbn.packageName != packageName
+                !isGroupSummary && sbn.packageName != packageName && sbn.packageName !in hiddenPkgs
             }
             .map { sbn ->
                 val extras = sbn.notification.extras
@@ -199,6 +215,17 @@ object NotificationPrivacyFilter {
 }
 
 object NotificationBridge {
+    @Volatile
+    var hiddenPackages: Set<String> = emptySet()
+        private set
+
+    fun setHiddenPackages(packages: Set<String>) {
+        if (hiddenPackages != packages) {
+            hiddenPackages = packages
+            FlowNotificationListenerService.getInstance()?.purgeHiddenNotifications()
+        }
+    }
+
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 

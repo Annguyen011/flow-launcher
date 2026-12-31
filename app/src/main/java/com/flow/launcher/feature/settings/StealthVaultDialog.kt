@@ -20,10 +20,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -88,6 +89,7 @@ fun StealthVaultDialog(
     isVi: Boolean,
     onSavePinHash: (String) -> Unit,
     onLaunchHiddenApp: (AppItem) -> Unit,
+    onOpenHiddenAppSettings: (AppItem) -> Unit = {},
     onToggleHideApp: (AppItem, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -310,6 +312,15 @@ fun StealthVaultDialog(
                         )
                     }
 
+                    Text(
+                        text = t(
+                            "Thông báo của app ẩn tự động bị ẩn & dọn sạch (khi bật quyền Thông báo), không lưu lịch sử khi thoát về Home. Bấm biểu tượng khiên để tắt quyền Tệp hoặc Buộc dừng trong Android.",
+                            "Hidden app notifications are auto-silenced (with Notification Access) and never saved in Recents. Tap the shield icon to revoke File/Storage permissions or Force Stop in Android."
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
                     if (activeTab == 0) {
                         if (hiddenApps.isEmpty()) {
                             Box(
@@ -348,7 +359,7 @@ fun StealthVaultDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.OpenInNew,
+                                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
@@ -361,6 +372,17 @@ fun StealthVaultDialog(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
+                                        IconButton(
+                                            onClick = { onOpenHiddenAppSettings(app) },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Shield,
+                                                contentDescription = t("Quyền tệp & Buộc dừng", "Permissions & Force Stop"),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                         TextButton(onClick = { onToggleHideApp(app, false) }) {
                                             Icon(Icons.Outlined.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))

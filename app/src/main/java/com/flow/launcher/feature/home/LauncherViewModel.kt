@@ -271,7 +271,10 @@ class LauncherViewModel @Inject constructor(
             folder.copy(appKeys = folder.appKeys.filter { it in allowedById })
         }
 
+        val hiddenPkgs = core.apps.filter { it.isHidden }.map { it.packageName }.toSet()
+        com.flow.launcher.data.notifications.NotificationBridge.setHiddenPackages(hiddenPkgs)
         val filteredNotifs = core.notifications
+            .filter { it.packageName !in hiddenPkgs }
             .filter { n ->
                 settings.notificationAllowedPackages.isEmpty() ||
                     n.packageName in settings.notificationAllowedPackages

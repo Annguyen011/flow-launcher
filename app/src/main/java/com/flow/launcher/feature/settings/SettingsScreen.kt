@@ -1177,6 +1177,7 @@ fun SettingsScreen(
                 viewModel.updateSettings { it.copy(hiddenVaultPinHash = hash) }
             },
             onLaunchHiddenApp = { app -> viewModel.launchApp(app) },
+            onOpenHiddenAppSettings = { app -> viewModel.openAppInfo(app) },
             onToggleHideApp = { app, hidden -> viewModel.setAppHidden(app, hidden) },
             onDismiss = { showStealthVault = false }
         )

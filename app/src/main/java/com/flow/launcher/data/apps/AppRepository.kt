@@ -263,11 +263,12 @@ class AppRepository @Inject constructor(
             }
         }
 
-        if (result is LaunchResult.Success) {
+        if (result is LaunchResult.Success && !app.isHidden) {
             val now = System.currentTimeMillis()
             val bucket = currentTimeBucket()
             scope.launch {
                 // Atomic SQL increment — eliminates read-modify-write race conditions
+                // Hidden apps are intentionally launched zero-trace (never recorded in Recents or Habits)
                 customizationDao.recordSuccessfulLaunch(app.id, now)
                 habitDao.recordHabit(app.id, bucket)
             }
