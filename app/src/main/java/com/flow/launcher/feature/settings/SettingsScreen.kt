@@ -28,17 +28,62 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.DoNotDisturbOn
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SortByAlpha
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SwipeDown
+import androidx.compose.material.icons.outlined.SwipeLeft
+import androidx.compose.material.icons.outlined.SwipeRight
+import androidx.compose.material.icons.outlined.SwipeUp
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -102,10 +147,10 @@ private data class PickerSheetState(
 )
 
 /**
- * Clean, zero-clutter Settings inspired by iOS & Lucian.lab:
- * - No cluttered chip clouds.
- * - Grouped rounded cards with thin hairline dividers.
- * - Single-line value rows that open minimalist bottom-sheet pickers on tap.
+ * Visual, icon-guided Settings inspired by iOS & Lucian.lab:
+ * - Every single row has a clear tinted icon badge for instant visual scanning.
+ * - Visual theme preview cards & mini layout mode cards.
+ * - Clean grouped cards + minimalist bottom-sheet pickers (zero chip clutter).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,12 +188,12 @@ fun SettingsScreen(
 
     val pageTitle = when (currentPage) {
         SettingsPage.HUB -> stringResource(R.string.settings)
-        SettingsPage.APPEARANCE -> stringResource(R.string.cat_appearance)
-        SettingsPage.HOME_WIDGETS -> stringResource(R.string.cat_home_screen)
-        SettingsPage.APPS_NAV -> stringResource(R.string.cat_applications)
-        SettingsPage.GESTURES -> stringResource(R.string.cat_gestures)
-        SettingsPage.NOTIFICATIONS_WELLBEING -> stringResource(R.string.cat_notifications)
-        SettingsPage.SYSTEM_BACKUP -> stringResource(R.string.cat_advanced)
+        SettingsPage.APPEARANCE -> t("Giao diện", "Appearance")
+        SettingsPage.HOME_WIDGETS -> t("Màn hình chính", "Home Screen")
+        SettingsPage.APPS_NAV -> t("Ứng dụng & Hiển thị", "Apps & Display")
+        SettingsPage.GESTURES -> t("Cử chỉ", "Gestures")
+        SettingsPage.NOTIFICATIONS_WELLBEING -> t("Thông báo & Tập trung", "Notifications & Focus")
+        SettingsPage.SYSTEM_BACKUP -> t("Sao lưu & Hệ thống", "Backup & System")
     }
 
     Column(
@@ -157,7 +202,7 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // Minimal top navigation bar
+        // Minimal top bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -216,27 +261,30 @@ fun SettingsScreen(
                         }
                     }
 
-                    // Group 1: Visual & Layout
+                    // Group 1: Visual & Layout (color-coded icon badges)
                     item(key = "hub_group_1") {
                         SettingsCardGroup(modifier = Modifier.padding(horizontal = FlowSpacing.lg)) {
                             HubNavRow(
                                 icon = Icons.Outlined.Palette,
-                                title = stringResource(R.string.cat_appearance),
+                                badgeColor = Color(0xFF60A5FA),
+                                title = t("Giao diện", "Appearance"),
                                 value = s.themePreset.previewSpec().name,
                                 onClick = { currentPage = SettingsPage.APPEARANCE }
                             )
                             HairlineDivider()
                             HubNavRow(
                                 icon = Icons.Outlined.Home,
-                                title = stringResource(R.string.cat_home_screen),
+                                badgeColor = Color(0xFF34D399),
+                                title = t("Màn hình chính & HUD", "Home & System HUD"),
                                 value = s.clockStyle.prettyName(),
                                 onClick = { currentPage = SettingsPage.HOME_WIDGETS }
                             )
                             HairlineDivider()
                             HubNavRow(
                                 icon = Icons.Outlined.Apps,
-                                title = stringResource(R.string.cat_applications),
-                                value = "${state.allApps.size} apps",
+                                badgeColor = Color(0xFFA78BFA),
+                                title = t("Ứng dụng & Kiểu xem", "Apps & Layout"),
+                                value = s.appViewLayout.prettyName(isVi),
                                 onClick = { currentPage = SettingsPage.APPS_NAV }
                             )
                         }
@@ -247,6 +295,7 @@ fun SettingsScreen(
                         SettingsCardGroup(modifier = Modifier.padding(horizontal = FlowSpacing.lg)) {
                             HubNavRow(
                                 icon = Icons.Outlined.TouchApp,
+                                badgeColor = Color(0xFFFBBF24),
                                 title = t("Cử chỉ", "Gestures"),
                                 value = s.swipeUpAction.prettyName(isVi),
                                 onClick = { currentPage = SettingsPage.GESTURES }
@@ -254,6 +303,7 @@ fun SettingsScreen(
                             HairlineDivider()
                             HubNavRow(
                                 icon = Icons.Outlined.Notifications,
+                                badgeColor = Color(0xFFF472B6),
                                 title = t("Thông báo & Tập trung", "Notifications & Focus"),
                                 value = if (s.focusModeEnabled) t("Đang tập trung", "Focus On") else t("Bình thường", "Normal"),
                                 onClick = { currentPage = SettingsPage.NOTIFICATIONS_WELLBEING }
@@ -261,6 +311,7 @@ fun SettingsScreen(
                             HairlineDivider()
                             HubNavRow(
                                 icon = Icons.Outlined.Language,
+                                badgeColor = Color(0xFF38BDF8),
                                 title = t("Ngôn ngữ", "Language"),
                                 value = s.language.prettyName(isVi),
                                 onClick = {
@@ -276,8 +327,9 @@ fun SettingsScreen(
                             HairlineDivider()
                             HubNavRow(
                                 icon = Icons.Outlined.Settings,
+                                badgeColor = Color(0xFF94A3B8),
                                 title = t("Sao lưu & Hệ thống", "Backup & System"),
-                                value = if (state.isDefaultLauncher) t("Mặc định ✓", "Default ✓") else t("Cài đặt", "Setup"),
+                                value = if (state.isDefaultLauncher) t("Mặc định ✓", "Default ✓") else t("Thiết lập", "Setup"),
                                 onClick = { currentPage = SettingsPage.SYSTEM_BACKUP }
                             )
                         }
@@ -294,22 +346,22 @@ fun SettingsScreen(
                     item {
                         SectionLabel(t("HÌNH NỀN & BIỂU TƯỢNG", "WALLPAPER & ICONS"))
                         SettingsCardGroup {
-                            ToggleRow(t("Dùng hình nền của Theme", "Use Theme Wallpaper"), s.useThemeWallpaper) { v ->
+                            ToggleRow(Icons.Outlined.Wallpaper, t("Dùng hình nền của Theme", "Use Theme Wallpaper"), s.useThemeWallpaper) { v ->
                                 viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
                             }
                             HairlineDivider()
-                            ToggleRow(t("Biểu tượng Custom theo Theme", "Custom Theme Icons"), s.useThemeIcons) { v ->
+                            ToggleRow(Icons.Outlined.AutoAwesome, t("Biểu tượng Custom theo Theme", "Custom Theme Icons"), s.useThemeIcons) { v ->
                                 viewModel.updateSettings { it.copy(useThemeIcons = v) }
                             }
                             HairlineDivider()
-                            ActionRow(t("Đặt làm hình nền hệ thống", "Set as System Wallpaper"), t("Áp dụng", "Apply")) {
+                            ActionRow(Icons.Outlined.Image, t("Đặt làm hình nền hệ thống", "Set as System Wallpaper"), t("Áp dụng", "Apply")) {
                                 runCatching {
                                     WallpaperManager.getInstance(context).setResource(s.themePreset.wallpaperResId())
                                     Toast.makeText(context, t("Đã cập nhật hình nền", "Wallpaper applied"), Toast.LENGTH_SHORT).show()
                                 }
                             }
                             HairlineDivider()
-                            PickerRow(t("Hình dáng biểu tượng", "Icon Shape"), s.iconShape.prettyName()) {
+                            PickerRow(Icons.Outlined.Category, t("Hình dáng biểu tượng", "Icon Shape"), s.iconShape.prettyName()) {
                                 activePicker = PickerSheetState(
                                     title = t("Hình dáng biểu tượng", "Icon Shape"),
                                     selectedLabel = s.iconShape.prettyName(),
@@ -321,12 +373,12 @@ fun SettingsScreen(
                             if (state.installedIconPacks.isNotEmpty()) {
                                 HairlineDivider()
                                 val currentPack = state.installedIconPacks
-                                    .firstOrNull { it.packageName == s.iconPackPackage }?.label ?: "Built-in"
-                                PickerRow("Icon Pack", currentPack) {
+                                    .firstOrNull { it.packageName == s.iconPackPackage }?.label ?: t("Tích hợp", "Built-in")
+                                PickerRow(Icons.Outlined.Apps, "Icon Pack", currentPack) {
                                     activePicker = PickerSheetState(
                                         title = "Icon Pack",
                                         selectedLabel = currentPack,
-                                        options = listOf("Built-in" to {
+                                        options = listOf(t("Tích hợp", "Built-in") to {
                                             viewModel.updateSettings { it.copy(iconPackPackage = "") }
                                         }) + state.installedIconPacks.map { pack ->
                                             pack.label to {
@@ -340,22 +392,22 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionLabel("STYLE & TYPOGRAPHY")
+                        SectionLabel(t("MÀU SẮC & CHỮ", "STYLE & TYPOGRAPHY"))
                         SettingsCardGroup {
-                            // Accent swatch row inside card
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = FlowSpacing.lg, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Accent", style = MaterialTheme.typography.bodyLarge)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                RowIconBadge(Icons.Outlined.ColorLens)
+                                Spacer(modifier = Modifier.width(FlowSpacing.md))
+                                Text(t("Màu nhấn", "Accent"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     accentSwatches.forEach { hex ->
                                         Box(
                                             modifier = Modifier
-                                                .size(26.dp)
+                                                .size(24.dp)
                                                 .clip(CircleShape)
                                                 .background(Color(hex))
                                                 .border(
@@ -369,9 +421,9 @@ fun SettingsScreen(
                                 }
                             }
                             HairlineDivider()
-                            PickerRow("Font Family", s.fontFamily.prettyName()) {
+                            PickerRow(Icons.Outlined.TextFields, t("Kiểu chữ", "Font Family"), s.fontFamily.prettyName()) {
                                 activePicker = PickerSheetState(
-                                    title = "Font Family",
+                                    title = t("Kiểu chữ", "Font Family"),
                                     selectedLabel = s.fontFamily.prettyName(),
                                     options = FontFamilyOption.entries.map { opt ->
                                         opt.prettyName() to { viewModel.updateSettings { it.copy(fontFamily = opt) } }
@@ -379,32 +431,32 @@ fun SettingsScreen(
                                 )
                             }
                             HairlineDivider()
-                            SliderRow("Icon Size", "${s.iconSizeDp}dp", s.iconSizeDp.toFloat(), 28f..52f) { v ->
+                            SliderRow(Icons.Outlined.PhotoSizeSelectLarge, t("Cỡ biểu tượng", "Icon Size"), "${s.iconSizeDp}dp", s.iconSizeDp.toFloat(), 28f..52f) { v ->
                                 viewModel.updateSettings { it.copy(iconSizeDp = v.toInt()) }
                             }
                             HairlineDivider()
-                            SliderRow("Font Scale", "${String.format("%.1f", s.fontScale)}x", s.fontScale, 0.85f..1.25f) { v ->
+                            SliderRow(Icons.Outlined.FormatSize, t("Cỡ chữ", "Font Scale"), "${String.format("%.1f", s.fontScale)}x", s.fontScale, 0.85f..1.25f) { v ->
                                 viewModel.updateSettings { it.copy(fontScale = v) }
                             }
                             HairlineDivider()
-                            SliderRow("Wallpaper Dim", "${(s.wallpaperScrimAlpha * 100).toInt()}%", s.wallpaperScrimAlpha, 0.1f..0.7f) { v ->
+                            SliderRow(Icons.Outlined.Contrast, t("Làm tối nền", "Wallpaper Dim"), "${(s.wallpaperScrimAlpha * 100).toInt()}%", s.wallpaperScrimAlpha, 0.1f..0.7f) { v ->
                                 viewModel.updateSettings { it.copy(wallpaperScrimAlpha = v) }
                             }
                         }
                     }
 
                     item {
-                        SectionLabel("MINIMALISM")
+                        SectionLabel(t("TỐI GIẢN", "MINIMALISM"))
                         SettingsCardGroup {
-                            ToggleRow("Show App Icons", s.showAppIcons) { v ->
+                            ToggleRow(Icons.Outlined.Visibility, t("Hiện biểu tượng app", "Show App Icons"), s.showAppIcons) { v ->
                                 viewModel.updateSettings { it.copy(showAppIcons = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Ultra-Minimal Home", s.ultraMinimalMode) { v ->
+                            ToggleRow(Icons.Outlined.VisibilityOff, t("Chế độ siêu tối giản", "Ultra-Minimal Home"), s.ultraMinimalMode) { v ->
                                 viewModel.updateSettings { it.copy(ultraMinimalMode = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Haptic Feedback", s.hapticFeedback) { v ->
+                            ToggleRow(Icons.Outlined.Vibration, t("Phản hồi rung", "Haptic Feedback"), s.hapticFeedback) { v ->
                                 viewModel.updateSettings { it.copy(hapticFeedback = v) }
                             }
                         }
@@ -419,11 +471,11 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SectionLabel("LAYOUT & CLOCK")
+                        SectionLabel(t("BỐ CỤC & ĐỒNG HỒ", "LAYOUT & CLOCK"))
                         SettingsCardGroup {
-                            PickerRow("Alignment", s.homeAlignment.prettyName()) {
+                            PickerRow(Icons.Outlined.ViewAgenda, t("Vị trí màn hình chính", "Alignment"), s.homeAlignment.prettyName()) {
                                 activePicker = PickerSheetState(
-                                    title = "Home Alignment",
+                                    title = t("Vị trí màn hình chính", "Home Alignment"),
                                     selectedLabel = s.homeAlignment.prettyName(),
                                     options = HomeAlignmentOption.entries.map { opt ->
                                         opt.prettyName() to { viewModel.updateSettings { it.copy(homeAlignment = opt) } }
@@ -431,9 +483,9 @@ fun SettingsScreen(
                                 )
                             }
                             HairlineDivider()
-                            PickerRow("Clock Style", s.clockStyle.prettyName()) {
+                            PickerRow(Icons.Outlined.Schedule, t("Kiểu đồng hồ", "Clock Style"), s.clockStyle.prettyName()) {
                                 activePicker = PickerSheetState(
-                                    title = "Clock Style",
+                                    title = t("Kiểu đồng hồ", "Clock Style"),
                                     selectedLabel = s.clockStyle.prettyName(),
                                     options = ClockStyleOption.entries.map { opt ->
                                         opt.prettyName() to { viewModel.updateSettings { it.copy(clockStyle = opt) } }
@@ -441,35 +493,35 @@ fun SettingsScreen(
                                 )
                             }
                             HairlineDivider()
-                            ToggleRow("Show Clock", s.showClock) { v -> viewModel.updateSettings { it.copy(showClock = v) } }
+                            ToggleRow(Icons.Outlined.Schedule, t("Hiển thị đồng hồ", "Show Clock"), s.showClock) { v -> viewModel.updateSettings { it.copy(showClock = v) } }
                             HairlineDivider()
-                            ToggleRow("24-Hour Format", s.use24HourClock) { v -> viewModel.updateSettings { it.copy(use24HourClock = v) } }
+                            ToggleRow(Icons.Outlined.Timer, t("Định dạng 24 giờ", "24-Hour Format"), s.use24HourClock) { v -> viewModel.updateSettings { it.copy(use24HourClock = v) } }
                             HairlineDivider()
-                            ToggleRow("Show Date", s.showDate) { v -> viewModel.updateSettings { it.copy(showDate = v) } }
+                            ToggleRow(Icons.Outlined.CalendarToday, t("Hiển thị ngày tháng", "Show Date"), s.showDate) { v -> viewModel.updateSettings { it.copy(showDate = v) } }
                         }
                     }
 
                     item {
                         SectionLabel(t("THÔNG SỐ HỆ THỐNG (HUD)", "SYSTEM MONITOR HUD"))
                         SettingsCardGroup {
-                            ToggleRow(t("Hiển thị thanh thông số", "Show System Stats Bar"), s.showSystemStatsBar) { v ->
+                            ToggleRow(Icons.Outlined.Memory, t("Hiển thị thanh thông số", "Show System Stats Bar"), s.showSystemStatsBar) { v ->
                                 viewModel.updateSettings { it.copy(showSystemStatsBar = v) }
                             }
                             if (s.showSystemStatsBar) {
                                 HairlineDivider()
-                                ToggleRow(t("Bộ nhớ RAM", "RAM Usage"), s.showRamStat) { v ->
+                                ToggleRow(Icons.Outlined.Memory, t("Bộ nhớ RAM", "RAM Usage"), s.showRamStat) { v ->
                                     viewModel.updateSettings { it.copy(showRamStat = v) }
                                 }
                                 HairlineDivider()
-                                ToggleRow(t("Bộ nhớ trong (ROM)", "Storage Space"), s.showStorageStat) { v ->
+                                ToggleRow(Icons.Outlined.Storage, t("Bộ nhớ trong (ROM)", "Storage Space"), s.showStorageStat) { v ->
                                     viewModel.updateSettings { it.copy(showStorageStat = v) }
                                 }
                                 HairlineDivider()
-                                ToggleRow(t("Nhiệt độ pin", "Battery Temperature"), s.showBatteryTempStat) { v ->
+                                ToggleRow(Icons.Outlined.DeviceThermostat, t("Nhiệt độ pin", "Battery Temperature"), s.showBatteryTempStat) { v ->
                                     viewModel.updateSettings { it.copy(showBatteryTempStat = v) }
                                 }
                                 HairlineDivider()
-                                ToggleRow(t("Trạng thái mạng (Wi-Fi / 4G)", "Network Status"), s.showNetworkStat) { v ->
+                                ToggleRow(Icons.Outlined.Wifi, t("Trạng thái mạng (Wi-Fi / 4G)", "Network Status"), s.showNetworkStat) { v ->
                                     viewModel.updateSettings { it.copy(showNetworkStat = v) }
                                 }
                             }
@@ -479,22 +531,22 @@ fun SettingsScreen(
                     item {
                         SectionLabel(t("TIỆN ÍCH TÍCH HỢP", "BUILT-IN WIDGETS"))
                         SettingsCardGroup {
-                            ToggleRow("Battery Status", s.showBatteryWidget) { v -> viewModel.updateSettings { it.copy(showBatteryWidget = v) } }
+                            ToggleRow(Icons.Outlined.BatteryStd, t("Trạng thái pin", "Battery Status"), s.showBatteryWidget) { v -> viewModel.updateSettings { it.copy(showBatteryWidget = v) } }
                             HairlineDivider()
-                            ToggleRow("Music Controls", s.showMusicWidget) { v -> viewModel.updateSettings { it.copy(showMusicWidget = v) } }
+                            ToggleRow(Icons.Outlined.MusicNote, t("Điều khiển nhạc", "Music Controls"), s.showMusicWidget) { v -> viewModel.updateSettings { it.copy(showMusicWidget = v) } }
                             HairlineDivider()
-                            ToggleRow("Calendar Events", s.showCalendarWidget) { v ->
+                            ToggleRow(Icons.Outlined.CalendarToday, t("Lịch sự kiện", "Calendar Events"), s.showCalendarWidget) { v ->
                                 if (v && !viewModel.hasCalendarPermission()) viewModel.requestCalendarPermission()
                                 viewModel.updateSettings { it.copy(showCalendarWidget = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Weather", s.showWeatherWidget) { v -> viewModel.updateSettings { it.copy(showWeatherWidget = v) } }
+                            ToggleRow(Icons.Outlined.WbCloudy, t("Thời tiết", "Weather"), s.showWeatherWidget) { v -> viewModel.updateSettings { it.copy(showWeatherWidget = v) } }
                             if (s.showWeatherWidget) {
                                 HairlineDivider()
-                                ActionRow("Weather City", s.weatherCity) { showCityDialog = !showCityDialog }
+                                ActionRow(Icons.Outlined.LocationCity, t("Thành phố", "Weather City"), s.weatherCity) { showCityDialog = !showCityDialog }
                             }
                             HairlineDivider()
-                            ToggleRow("Bottom Quick Bar", s.showSearchButton) { v -> viewModel.updateSettings { it.copy(showSearchButton = v) } }
+                            ToggleRow(Icons.Outlined.Search, t("Thanh tìm kiếm dưới", "Bottom Quick Bar"), s.showSearchButton) { v -> viewModel.updateSettings { it.copy(showSearchButton = v) } }
                         }
 
                         if (s.showWeatherWidget && showCityDialog) {
@@ -505,12 +557,12 @@ fun SettingsScreen(
                                         OutlinedTextField(
                                             value = cityInput,
                                             onValueChange = { cityInput = it },
-                                            placeholder = { Text("Enter city name") },
+                                            placeholder = { Text(t("Nhập tên thành phố", "Enter city name")) },
                                             singleLine = true,
                                             modifier = Modifier.weight(1f)
                                         )
                                         TextButton(onClick = { viewModel.searchWeatherCity(cityInput) }) {
-                                            Text("Find")
+                                            Text(t("Tìm", "Find"))
                                         }
                                     }
                                     state.citySearchResults.forEach { res ->
@@ -528,9 +580,9 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionLabel("ANDROID WIDGETS")
+                        SectionLabel(t("WIDGET ANDROID", "ANDROID WIDGETS"))
                         SettingsCardGroup {
-                            ActionRow(stringResource(R.string.add_widget), "+") {
+                            ActionRow(Icons.Outlined.Widgets, stringResource(R.string.add_widget), "+") {
                                 viewModel.setShowWidgetPicker(true)
                             }
                             state.widgetSlots.forEach { slot ->
@@ -546,7 +598,7 @@ fun SettingsScreen(
                                     Row {
                                         TextButton(onClick = { viewModel.resizeWidget(slot.appWidgetId, slot.heightDp - 32) }) { Text("-") }
                                         TextButton(onClick = { viewModel.resizeWidget(slot.appWidgetId, slot.heightDp + 32) }) { Text("+") }
-                                        TextButton(onClick = { viewModel.removeWidget(slot.appWidgetId) }) { Text("Remove") }
+                                        TextButton(onClick = { viewModel.removeWidget(slot.appWidgetId) }) { Text(t("Xóa", "Remove")) }
                                     }
                                 }
                             }
@@ -561,26 +613,54 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(FlowSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
+                    // Visual mini cards for 4 App List Styles (List, Flowchart, Diagram, Grid)
                     item {
-                        SectionLabel(t("ĐIỀU HƯỚNG & HIỂN THỊ", "NAVIGATION & DISPLAY"))
+                        SectionLabel(t("CHỌN KIỂU HIỂN THỊ DANH SÁCH", "APP LIST LAYOUT STYLE"))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)
+                        ) {
+                            LayoutModeVisualCard(
+                                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                                label = t("Danh sách", "List"),
+                                selected = s.appViewLayout == AppViewLayoutOption.LIST,
+                                onClick = { viewModel.updateSettings { it.copy(appViewLayout = AppViewLayoutOption.LIST) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            LayoutModeVisualCard(
+                                icon = Icons.Outlined.AccountTree,
+                                label = "Flowchart",
+                                selected = s.appViewLayout == AppViewLayoutOption.FLOWCHART,
+                                onClick = { viewModel.updateSettings { it.copy(appViewLayout = AppViewLayoutOption.FLOWCHART) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            LayoutModeVisualCard(
+                                icon = Icons.Outlined.Hub,
+                                label = "Diagram",
+                                selected = s.appViewLayout == AppViewLayoutOption.DIAGRAM,
+                                onClick = { viewModel.updateSettings { it.copy(appViewLayout = AppViewLayoutOption.DIAGRAM) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            LayoutModeVisualCard(
+                                icon = Icons.Outlined.GridView,
+                                label = t("Lưới", "Grid"),
+                                selected = s.appViewLayout == AppViewLayoutOption.GRID,
+                                onClick = { viewModel.updateSettings { it.copy(appViewLayout = AppViewLayoutOption.GRID) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    item {
+                        SectionLabel(t("ĐIỀU HƯỚNG & TÌM KIẾM", "NAVIGATION & SEARCH"))
                         SettingsCardGroup {
-                            PickerRow(t("Kiểu hiển thị danh sách", "App List Style"), s.appViewLayout.prettyName(isVi)) {
-                                activePicker = PickerSheetState(
-                                    title = t("Kiểu hiển thị danh sách", "App List Style"),
-                                    selectedLabel = s.appViewLayout.prettyName(isVi),
-                                    options = AppViewLayoutOption.entries.map { opt ->
-                                        opt.prettyName(isVi) to { viewModel.updateSettings { it.copy(appViewLayout = opt) } }
-                                    }
-                                )
-                            }
-                            HairlineDivider()
-                            ToggleRow(t("Thanh trượt A–Z", "A–Z Scrollbar Slider"), s.showAlphabetScrollbar) { v ->
+                            ToggleRow(Icons.Outlined.SortByAlpha, t("Thanh trượt A–Z", "A–Z Scrollbar Slider"), s.showAlphabetScrollbar) { v ->
                                 viewModel.updateSettings { it.copy(showAlphabetScrollbar = v) }
                             }
                             HairlineDivider()
-                            PickerRow("Preferred Hand", s.handedness.prettyName()) {
+                            PickerRow(Icons.Outlined.PanTool, t("Tay thuận", "Preferred Hand"), s.handedness.prettyName()) {
                                 activePicker = PickerSheetState(
-                                    title = "Preferred Hand",
+                                    title = t("Tay thuận", "Preferred Hand"),
                                     selectedLabel = s.handedness.prettyName(),
                                     options = HandednessOption.entries.map { opt ->
                                         opt.prettyName() to { viewModel.updateSettings { it.copy(handedness = opt) } }
@@ -588,9 +668,9 @@ fun SettingsScreen(
                                 )
                             }
                             HairlineDivider()
-                            PickerRow("App Sort Order", s.appSortOrder.prettyName()) {
+                            PickerRow(Icons.Outlined.SortByAlpha, t("Sắp xếp ứng dụng", "App Sort Order"), s.appSortOrder.prettyName()) {
                                 activePicker = PickerSheetState(
-                                    title = "App Sort Order",
+                                    title = t("Sắp xếp ứng dụng", "App Sort Order"),
                                     selectedLabel = s.appSortOrder.prettyName(),
                                     options = AppSortOrder.entries.map { opt ->
                                         opt.prettyName() to { viewModel.updateSettings { it.copy(appSortOrder = opt) } }
@@ -598,15 +678,15 @@ fun SettingsScreen(
                                 )
                             }
                             HairlineDivider()
-                            ToggleRow("Show Favorite Labels", s.showFavoriteLabels) { v ->
+                            ToggleRow(Icons.Outlined.TextFields, t("Hiện tên app yêu thích", "Show Favorite Labels"), s.showFavoriteLabels) { v ->
                                 viewModel.updateSettings { it.copy(showFavoriteLabels = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Save Search History", s.enableSearchHistory) { v ->
+                            ToggleRow(Icons.Outlined.History, t("Lưu lịch sử tìm kiếm", "Save Search History"), s.enableSearchHistory) { v ->
                                 viewModel.updateSettings { it.copy(enableSearchHistory = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Auto-Open Single Match", s.autoOpenSingleResult) { v ->
+                            ToggleRow(Icons.Outlined.Search, t("Tự mở nếu chỉ 1 kết quả", "Auto-Open Single Match"), s.autoOpenSingleResult) { v ->
                                 viewModel.updateSettings { it.copy(autoOpenSingleResult = v) }
                             }
                         }
@@ -614,7 +694,7 @@ fun SettingsScreen(
 
                     if (state.favoriteApps.isNotEmpty()) {
                         item {
-                            SectionLabel("FAVORITES ORDER")
+                            SectionLabel(t("THỨ TỰ YÊU THÍCH", "FAVORITES ORDER"))
                             SettingsCardGroup {
                                 state.favoriteApps.forEachIndexed { idx, app ->
                                     if (idx > 0) HairlineDivider()
@@ -650,11 +730,11 @@ fun SettingsScreen(
                     val hiddenApps = state.allApps.filter { it.isHidden }
                     if (hiddenApps.isNotEmpty()) {
                         item {
-                            SectionLabel("HIDDEN APPS (${hiddenApps.size})")
+                            SectionLabel("${t("ỨNG DỤNG ĐÃ ẨN", "HIDDEN APPS")} (${hiddenApps.size})")
                             SettingsCardGroup {
                                 hiddenApps.forEachIndexed { idx, app ->
                                     if (idx > 0) HairlineDivider()
-                                    ActionRow(app.displayLabel, "Show") {
+                                    ActionRow(Icons.Outlined.VisibilityOff, app.displayLabel, t("Hiện lại", "Show")) {
                                         viewModel.setAppHidden(app, false)
                                     }
                                 }
@@ -673,37 +753,37 @@ fun SettingsScreen(
                     item {
                         SectionLabel(t("CỬ CHỈ MÀN HÌNH CHÍNH", "HOME GESTURES"))
                         SettingsCardGroup {
-                            GesturePickerRow(t("Vuốt lên", "Swipe Up"), s.swipeUpAction, isVi) {
+                            GesturePickerRow(Icons.Outlined.SwipeUp, t("Vuốt lên", "Swipe Up"), s.swipeUpAction, isVi) {
                                 activePicker = gesturePicker(t("Vuốt lên", "Swipe Up"), s.swipeUpAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeUpAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow(t("Vuốt xuống", "Swipe Down"), s.swipeDownAction, isVi) {
+                            GesturePickerRow(Icons.Outlined.SwipeDown, t("Vuốt xuống", "Swipe Down"), s.swipeDownAction, isVi) {
                                 activePicker = gesturePicker(t("Vuốt xuống", "Swipe Down"), s.swipeDownAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeDownAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow(t("Vuốt trái", "Swipe Left"), s.swipeLeftAction, isVi) {
+                            GesturePickerRow(Icons.Outlined.SwipeLeft, t("Vuốt trái", "Swipe Left"), s.swipeLeftAction, isVi) {
                                 activePicker = gesturePicker(t("Vuốt trái", "Swipe Left"), s.swipeLeftAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeLeftAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow(t("Vuốt phải", "Swipe Right"), s.swipeRightAction, isVi) {
+                            GesturePickerRow(Icons.Outlined.SwipeRight, t("Vuốt phải", "Swipe Right"), s.swipeRightAction, isVi) {
                                 activePicker = gesturePicker(t("Vuốt phải", "Swipe Right"), s.swipeRightAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeRightAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow(t("Chạm 2 lần", "Double Tap"), s.doubleTapAction, isVi) {
+                            GesturePickerRow(Icons.Outlined.TouchApp, t("Chạm 2 lần", "Double Tap"), s.doubleTapAction, isVi) {
                                 activePicker = gesturePicker(t("Chạm 2 lần", "Double Tap"), s.doubleTapAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(doubleTapAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow(t("Nhấn giữ màn hình", "Long Press Home"), s.longPressHomeAction, isVi) {
+                            GesturePickerRow(Icons.Outlined.TouchApp, t("Nhấn giữ màn hình", "Long Press Home"), s.longPressHomeAction, isVi) {
                                 activePicker = gesturePicker(t("Nhấn giữ màn hình", "Long Press Home"), s.longPressHomeAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(longPressHomeAction = a) }
                                 }
@@ -712,11 +792,12 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionLabel("OPTIONAL SERVICE")
+                        SectionLabel(t("DỊCH VỤ TÙY CHỌN", "OPTIONAL SERVICE"))
                         SettingsCardGroup {
                             ActionRow(
-                                title = "Lock Screen & Recents Accessibility",
-                                value = if (viewModel.isAccessibilityEnabled()) "Enabled" else "Off"
+                                icon = Icons.Outlined.AccessibilityNew,
+                                title = t("Trợ năng khóa màn hình & Đa nhiệm", "Lock Screen & Recents Accessibility"),
+                                value = if (viewModel.isAccessibilityEnabled()) t("Đã bật", "Enabled") else t("Tắt", "Off")
                             ) {
                                 viewModel.openAccessibilitySettings()
                             }
@@ -732,52 +813,55 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SectionLabel("NOTIFICATIONS")
+                        SectionLabel(t("THÔNG BÁO", "NOTIFICATIONS"))
                         SettingsCardGroup {
                             ActionRow(
-                                title = "Notification Access",
-                                value = if (viewModel.hasNotificationAccess()) "Granted" else "Grant"
+                                icon = Icons.Outlined.NotificationsActive,
+                                title = t("Quyền truy cập thông báo", "Notification Access"),
+                                value = if (viewModel.hasNotificationAccess()) t("Đã cấp", "Granted") else t("Cấp quyền", "Grant")
                             ) { viewModel.openNotificationAccess() }
                             HairlineDivider()
-                            ToggleRow("Unread Badges", s.showNotificationBadges) { v ->
+                            ToggleRow(Icons.Outlined.Notifications, t("Chấm số chưa đọc", "Unread Badges"), s.showNotificationBadges) { v ->
                                 viewModel.updateSettings { it.copy(showNotificationBadges = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Inline Previews", s.showNotificationPreviews) { v ->
+                            ToggleRow(Icons.Outlined.ViewAgenda, t("Thanh thông báo nổi trên cùng", "Top Notification Bar"), s.showNotificationPreviews) { v ->
                                 viewModel.updateSettings { it.copy(showNotificationPreviews = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Hide Sensitive Content", s.hideSensitiveNotificationContent) { v ->
+                            ToggleRow(Icons.Outlined.Security, t("Ẩn nội dung nhạy cảm", "Hide Sensitive Content"), s.hideSensitiveNotificationContent) { v ->
                                 viewModel.updateSettings { it.copy(hideSensitiveNotificationContent = v) }
                             }
                         }
                     }
 
                     item {
-                        SectionLabel("DIGITAL WELLBEING")
+                        SectionLabel(t("SỨC KHỎE SỐ", "DIGITAL WELLBEING"))
                         SettingsCardGroup {
-                            ToggleRow("Focus Mode", s.focusModeEnabled) { v ->
+                            ToggleRow(Icons.Outlined.DoNotDisturbOn, t("Chế độ tập trung", "Focus Mode"), s.focusModeEnabled) { v ->
                                 viewModel.updateSettings { it.copy(focusModeEnabled = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Daily Goal Reminders", s.showUsageReminders) { v ->
+                            ToggleRow(Icons.Outlined.Timer, t("Nhắc nhở giới hạn thời gian", "Daily Goal Reminders"), s.showUsageReminders) { v ->
                                 viewModel.updateSettings { it.copy(showUsageReminders = v) }
                             }
                             HairlineDivider()
                             ActionRow(
-                                title = "Usage Access",
-                                value = if (viewModel.hasUsagePermission()) "Granted" else "Grant"
+                                icon = Icons.Outlined.History,
+                                title = t("Quyền thống kê sử dụng", "Usage Access"),
+                                value = if (viewModel.hasUsagePermission()) t("Đã cấp", "Granted") else t("Cấp quyền", "Grant")
                             ) { viewModel.openUsageAccess() }
                         }
                     }
 
                     if (state.todayUsage.isNotEmpty()) {
                         item {
-                            SectionLabel("TODAY'S SCREEN TIME")
+                            SectionLabel(t("THỜI GIAN DÙNG HÔM NAY", "TODAY'S SCREEN TIME"))
                             SettingsCardGroup {
                                 state.todayUsage.take(6).forEachIndexed { idx, u ->
                                     if (idx > 0) HairlineDivider()
                                     ActionRow(
+                                        icon = Icons.Outlined.Timer,
                                         title = u.label,
                                         value = "${u.totalMinutesToday}m" + (u.dailyGoalMinutes?.let { " / ${it}m" }.orEmpty())
                                     ) {
@@ -800,7 +884,7 @@ fun SettingsScreen(
                     item {
                         SectionLabel(t("CHUNG", "GENERAL"))
                         SettingsCardGroup {
-                            PickerRow(t("Ngôn ngữ", "Language"), s.language.prettyName(isVi)) {
+                            PickerRow(Icons.Outlined.Language, t("Ngôn ngữ", "Language"), s.language.prettyName(isVi)) {
                                 activePicker = PickerSheetState(
                                     title = t("Chọn ngôn ngữ", "Choose Language"),
                                     selectedLabel = s.language.prettyName(isVi),
@@ -811,11 +895,12 @@ fun SettingsScreen(
                             }
                             HairlineDivider()
                             ActionRow(
+                                icon = Icons.Outlined.Home,
                                 title = t("Launcher mặc định", "Default Home App"),
                                 value = if (state.isDefaultLauncher) t("Đang bật", "Active") else t("Thiết lập", "Set Default")
                             ) { viewModel.requestDefaultLauncher() }
                             HairlineDivider()
-                            ActionRow(t("Dọn bộ nhớ đệm icon", "Clear Icon Cache"), t("Dọn", "Clean")) {
+                            ActionRow(Icons.Outlined.CleaningServices, t("Dọn bộ nhớ đệm icon", "Clear Icon Cache"), t("Dọn", "Clean")) {
                                 viewModel.iconCache.clear()
                                 viewModel.refreshEnvironmentState()
                                 Toast.makeText(context, t("Đã dọn bộ nhớ đệm", "Cache cleared"), Toast.LENGTH_SHORT).show()
@@ -824,13 +909,13 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionLabel("BACKUP & RESTORE")
+                        SectionLabel(t("SAO LƯU & KHÔI PHỤC", "BACKUP & RESTORE"))
                         SettingsCardGroup {
-                            ActionRow("Export Configuration", "JSON") { onExportBackup() }
+                            ActionRow(Icons.Outlined.CloudUpload, t("Xuất cấu hình", "Export Configuration"), "JSON") { onExportBackup() }
                             HairlineDivider()
-                            ActionRow("Import Configuration", "JSON") { onImportBackup() }
+                            ActionRow(Icons.Outlined.CloudDownload, t("Nhập cấu hình", "Import Configuration"), "JSON") { onImportBackup() }
                             HairlineDivider()
-                            ActionRow("Reset Settings", "Defaults") { viewModel.resetSettingsToDefaults() }
+                            ActionRow(Icons.Outlined.RestartAlt, t("Đặt lại mặc định", "Reset Settings"), t("Đặt lại", "Reset")) { viewModel.resetSettingsToDefaults() }
                         }
                     }
 
@@ -847,7 +932,7 @@ fun SettingsScreen(
         }
     }
 
-    // Minimalist bottom sheet picker (replaces all cluttered chip grids!)
+    // Minimalist bottom sheet picker
     activePicker?.let { picker ->
         ModalBottomSheet(onDismissRequest = { activePicker = null }) {
             Column(
@@ -894,6 +979,67 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+private fun LayoutModeVisualCard(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+            .border(
+                width = if (selected) 1.6.dp else 0.75.dp,
+                color = if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun RowIconBadge(
+    icon: ImageVector,
+    tint: Color = MaterialTheme.colorScheme.primary
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.15f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
 private fun gesturePicker(
     title: String,
     current: GestureAction,
@@ -933,7 +1079,7 @@ private fun SettingsCardGroup(
 @Composable
 private fun HairlineDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = FlowSpacing.lg),
+        modifier = Modifier.padding(start = 58.dp, end = FlowSpacing.lg),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
     )
@@ -942,6 +1088,7 @@ private fun HairlineDivider() {
 @Composable
 private fun HubNavRow(
     icon: ImageVector,
+    badgeColor: Color,
     title: String,
     value: String,
     onClick: () -> Unit
@@ -950,15 +1097,10 @@ private fun HubNavRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = FlowSpacing.lg, vertical = 14.dp),
+            .padding(horizontal = FlowSpacing.lg, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(21.dp)
-        )
+        RowIconBadge(icon = icon, tint = badgeColor)
         Spacer(modifier = Modifier.width(FlowSpacing.md))
         Text(
             text = title,
@@ -985,17 +1127,18 @@ private fun HubNavRow(
 }
 
 @Composable
-private fun PickerRow(title: String, value: String, onClick: () -> Unit) {
-    ActionRow(title = title, value = value, showChevron = true, onClick = onClick)
+private fun PickerRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
+    ActionRow(icon = icon, title = title, value = value, showChevron = true, onClick = onClick)
 }
 
 @Composable
-private fun GesturePickerRow(title: String, action: GestureAction, isVi: Boolean, onClick: () -> Unit) {
-    PickerRow(title = title, value = action.prettyName(isVi), onClick = onClick)
+private fun GesturePickerRow(icon: ImageVector, title: String, action: GestureAction, isVi: Boolean, onClick: () -> Unit) {
+    PickerRow(icon = icon, title = title, value = action.prettyName(isVi), onClick = onClick)
 }
 
 @Composable
 private fun ActionRow(
+    icon: ImageVector,
     title: String,
     value: String,
     showChevron: Boolean = false,
@@ -1005,9 +1148,11 @@ private fun ActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = FlowSpacing.lg, vertical = 15.dp),
+            .padding(horizontal = FlowSpacing.lg, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        RowIconBadge(icon)
+        Spacer(modifier = Modifier.width(FlowSpacing.md))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
@@ -1036,6 +1181,7 @@ private fun ActionRow(
 
 @Composable
 private fun ToggleRow(
+    icon: ImageVector,
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -1045,9 +1191,10 @@ private fun ToggleRow(
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = FlowSpacing.lg, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        RowIconBadge(icon)
+        Spacer(modifier = Modifier.width(FlowSpacing.md))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
@@ -1060,6 +1207,7 @@ private fun ToggleRow(
 
 @Composable
 private fun SliderRow(
+    icon: ImageVector,
     label: String,
     valueText: String,
     value: Float,
@@ -1073,9 +1221,11 @@ private fun SliderRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            RowIconBadge(icon)
+            Spacer(modifier = Modifier.width(FlowSpacing.md))
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             Text(valueText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
         Slider(
@@ -1122,10 +1272,10 @@ private fun AppSortOrder.prettyName(): String = when (this) {
 }
 
 private fun AppViewLayoutOption.prettyName(isVi: Boolean = false): String = when (this) {
-    AppViewLayoutOption.LIST -> if (isVi) "Danh sách (Nhanh nhất)" else "List (Fastest)"
-    AppViewLayoutOption.FLOWCHART -> if (isVi) "Sơ đồ luồng (Flowchart)" else "Flowchart"
-    AppViewLayoutOption.DIAGRAM -> if (isVi) "Biểu đồ nhánh (Diagram)" else "Diagram / Mindmap"
-    AppViewLayoutOption.GRID -> if (isVi) "Lưới 4 cột (Grid)" else "Compact Grid"
+    AppViewLayoutOption.LIST -> if (isVi) "Danh sách" else "List"
+    AppViewLayoutOption.FLOWCHART -> "Flowchart"
+    AppViewLayoutOption.DIAGRAM -> "Diagram"
+    AppViewLayoutOption.GRID -> if (isVi) "Lưới" else "Grid"
 }
 
 private fun AppLanguageOption.prettyName(isVi: Boolean = false): String = when (this) {
