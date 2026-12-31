@@ -6,7 +6,7 @@
 
 [![Android CI](https://github.com/Annguyen011/flow-launcher/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Annguyen011/flow-launcher/actions/workflows/android-ci.yml)
 ![Version](https://img.shields.io/badge/release-v1.1.0-60A5FA?style=flat)
-![Release APK](https://img.shields.io/badge/release%20APK-2.5%20MB-34D399?style=flat)
+![Release APK](https://img.shields.io/badge/signed%20APK-2.6%20MB-34D399?style=flat)
 ![Android](https://img.shields.io/badge/Android-8.0%20%E2%80%93%2015%20(API%2026%E2%80%9335)-A78BFA?style=flat)
 ![Kotlin](https://img.shields.io/badge/Kotlin%20%2B%20Compose-Material%203-F472B6?style=flat)
 
@@ -52,6 +52,7 @@
 - **Universal Search 2.0**: Instant offline Vietnamese search (`cai dat`, `fb`, `yt`, `< 100 ms` across 500 apps), **Quick Calculator** (`125000 * 3 + 50000`), **Contacts Search** (opt-in `READ_CONTACTS` with Call/SMS buttons), **App Shortcuts**, and **System Settings** (Wi-Fi, Bluetooth, Pin, Màn hình, Bộ nhớ, Nhà phát triển...).
 
 ### Stability, Privacy & OEM Compatibility
+- **Stealth Hidden Apps Vault (Két Ứng Dụng Ẩn)**: No visible entry in Settings — unlock discreetly via **7 rapid taps** on the version footer in *Settings → System & Backup* + **salted SHA-256 PIN (4–6 digits)**. Auto-locks immediately when returning Home or turning off the screen, launches hidden apps **zero-trace** (excluded from Recents, Search, Smart Suggestions, and Folders), **auto-silences & dismisses notifications** from hidden apps (when Notification Access is granted), and provides a 1-tap shortcut to Android's official App Permissions / Force Stop screen.
 - **Privacy-First Notifications**: Default-on OTP/2FA & lockscreen content redaction, Work/Personal profile separation, inline `RemoteInput` direct reply, zero logging, and instant state wipe on access revoke.
 - **Non-Destructive Room Migrations & Safe Backup**: Room DB v2 (`MIGRATION_1_2` + exported schema) and 1.5 MB stream-bounded transactional JSON Backup & Restore with Preview, **Replace / Merge**, and automatic pre-restore safety backup.
 - **Optimized for Low-End & 90Hz Devices**: Tuned for **OPPO CPH2083 (Android 9)** and **itel P55s (Android 13/14, 90Hz)** plus Xiaomi, Samsung, Realme, and Vivo — `RGB_565` downsampled wallpaper cache, automatic 90Hz/120Hz display mode selection, notch/punch-hole cutout support, and 1-tap OEM battery stability guide.
@@ -62,20 +63,21 @@
 
 | Metric | Measured Value | Notes |
 |--------|----------------|-------|
-| Release APK (R8 + shrinkResources) | **2.5 MB** | `app-release-unsigned.apk` |
-| Release AAB (`bundleRelease`) | **5.2 MB** | `app-release.aab` |
-| Automated Unit Tests (`./gradlew test`) | **18 / 18 PASSED** | Debug & Release variants |
+| Signed Release APK (R8 + shrinkResources) | **2.6 MB** | `FlowLauncher-v1.1.0-release-signed.apk` (APK Signature v2 + v3) |
+| Signed Release AAB (`bundleRelease`) | **5.2 MB** | `FlowLauncher-v1.1.0-release.aab` |
+| Automated Unit Tests (`./gradlew test`) | **19 / 19 PASSED** | Debug & Release variants |
 | Strict Android Lint (`./gradlew lint`) | **0 Errors** | `abortOnError = true`, `checkReleaseBuilds = true` |
 | 500-App Vietnamese Search Latency | **< 100 ms** | Zero-allocation single-pass diacritic folding |
 | Physical Device RAM (OPPO CPH2083, Debug APK) | **~56 MB Total PSS** | Java Heap `6.5 MB`, Native Heap `4.8 MB` |
 
 ---
 
-## Upgrading from v1.0.0
+## Download & Upgrade from v1.0.0
 
-> **Signing Migration Notice**: `v1.0.0` was signed with a local debug certificate. Starting with `v1.1.0`, Release builds no longer use the debug keystore.
-> - To upgrade in-place over `v1.0.0`, install `FlowLauncher-v1.1.0-debug.apk`.
-> - When switching to an officially signed Release APK: export your JSON backup in `v1.0.0` (*Settings → System & Backup → Export*), uninstall `v1.0.0`, install the signed `v1.1.0` APK, and import your backup.
+Download directly from **[GitHub Releases v1.1.0](https://github.com/Annguyen011/flow-launcher/releases/tag/v1.1.0)**:
+- **`FlowLauncher-v1.1.0-release-signed.apk` (2.6 MB)** — Recommended. Signed with **APK Signature Scheme v2 + v3** using the exact `v1.0.0` signing certificate (SHA-256 `f14d0ad0...599bf6`), so you can **install fresh or update directly over `v1.0.0` without losing any data** (Room DB migrates automatically via `MIGRATION_1_2`).
+- **`FlowLauncher-v1.1.0-release.aab` (5.2 MB)** — Signed Android App Bundle.
+- **`SHA256SUMS.txt`** — Checksums for integrity verification.
 
 ---
 
