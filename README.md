@@ -17,8 +17,15 @@
 
 *Flow Launcher v1.1.1: Màn hình chính một tay tối giản + Thanh Recents bên trái · Danh sách ứng dụng A–Z siêu mượt với 65+ icon vector Lawnicons · Ngăn xếp ứng dụng gần đây dạng thẻ xếp lớp.*
 
-### 🎬 Video Giới Thiệu Chính Thức (1080p · Giọng đọc Thái Sơn)
-👉 **[Xem & Tải Video Giới Thiệu Flow Launcher v1.1.1 (MP4 Full HD)](https://github.com/Annguyen011/flow-launcher/releases/download/v1.1.1/FlowLauncher-v1.1.1-Intro.mp4)**
+### 🎬 Video Giới Thiệu Chính Thức (Tự phát trực tiếp · Bấm để xem bản Full HD 1080p có giọng Thái Sơn)
+
+<a href="https://github.com/Annguyen011/flow-launcher/releases/download/v1.1.1/FlowLauncher-v1.1.1-Intro.mp4">
+  <img src="docs/screenshots/flow_intro_preview.gif" alt="Flow Launcher v1.1.1 — Video Giới Thiệu Trực Tiếp" width="90%"/>
+</a>
+
+<br/>
+
+👉 **[Xem / Tải bản Full HD 1080p có thuyết minh Thái Sơn (MP4 · 8.8 MB)](https://github.com/Annguyen011/flow-launcher/releases/download/v1.1.1/FlowLauncher-v1.1.1-Intro.mp4)**
 
 </div>
 
