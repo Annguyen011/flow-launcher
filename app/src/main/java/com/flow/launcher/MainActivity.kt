@@ -14,15 +14,26 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flow.launcher.core.designsystem.FlowLauncherTheme
 import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.core.preferences.HandednessOption
+import com.flow.launcher.feature.applist.AlphabetScrubber
 import com.flow.launcher.feature.applist.AppListScreen
+import com.flow.launcher.feature.applist.AppListScrollBridge
 import com.flow.launcher.feature.folders.AppContextMenuSheet
 import com.flow.launcher.feature.folders.FolderPopupSheet
 import com.flow.launcher.feature.folders.QuickPanelSheet
@@ -131,112 +142,166 @@ class MainActivity : AppCompatActivity() {
                 settings = state.settings,
                 wallpaperDark = state.isWallpaperDark
             ) {
-                when (state.destination) {
-                    LauncherDestination.ONBOARDING -> {
-                        OnboardingScreen(
-                            state = state,
-                            onSelectLanguage = viewModel::setLanguage,
-                            onSelectTheme = { preset ->
-                                viewModel.updateSettings { it.copy(themePreset = preset) }
+                val scrollBridge = remember { AppListScrollBridge() }
+                val availableLetters = remember(state.visibleApps) {
+                    state.visibleApps.map { it.alphabetBucket }.distinct().sortedWith(
+                        compareBy<Char> { if (it == '#') 0 else 1 }.thenBy { it }
+                    )
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (state.destination) {
+                        LauncherDestination.ONBOARDING -> {
+                            OnboardingScreen(
+                                state = state,
+                                onSelectLanguage = viewModel::setLanguage,
+                                onSelectTheme = { preset ->
+                                    viewModel.updateSettings { it.copy(themePreset = preset) }
+                                },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onSelectHandedness = { h ->
+                                    viewModel.updateSettings { it.copy(handedness = h) }
+                                },
+                                onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
+                                onOpenNotificationAccess = viewModel::openNotificationAccess,
+                                onRequestCalendarPermission = viewModel::requestCalendarPermission,
+                                onOpenUsageAccess = viewModel::openUsageAccess,
+                                onComplete = viewModel::completeOnboarding
+                            )
+                        }
+
+                        LauncherDestination.HOME -> {
+                            HomeScreen(
+                                state = state,
+                                iconCache = viewModel.iconCache,
+                                widgetHostManager = viewModel.widgetHostManager,
+                                onAppClick = { viewModel.launchApp(it) },
+                                onAppLongClick = viewModel::openAppMenu,
+                                onFolderClick = { viewModel.openFolder(it.id) },
+                                onOpenAppListAtLetter = { letter ->
+                                    appListInitialLetter = letter
+                                    viewModel.navigateTo(LauncherDestination.APP_LIST)
+                                },
+                                onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                                onOpenQuickPanel = { viewModel.toggleQuickPanel(true) },
+                                onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
+                                onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
+                                onRemoveWidget = viewModel::removeWidget,
+                                onMediaPlayPause = viewModel::mediaPlayPause,
+                                onMediaNext = viewModel::mediaNext,
+                                onMediaPrev = viewModel::mediaPrevious,
+                                onGestureSwipeUp = { viewModel.executeGesture(state.settings.swipeUpAction) },
+                                onGestureSwipeDown = { viewModel.executeGesture(state.settings.swipeDownAction) },
+                                onGestureSwipeLeft = { viewModel.executeGesture(state.settings.swipeLeftAction) },
+                                onGestureSwipeRight = { viewModel.executeGesture(state.settings.swipeRightAction) },
+                                onGestureDoubleTap = { viewModel.executeGesture(state.settings.doubleTapAction) },
+                                onGestureLongPress = { viewModel.executeGesture(state.settings.longPressHomeAction) },
+                                onToggleFocusMode = {
+                                    viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
+                                }
+                            )
+                        }
+
+                        LauncherDestination.APP_LIST -> {
+                            AppListScreen(
+                                state = state,
+                                initialLetter = appListInitialLetter,
+                                iconCache = viewModel.iconCache,
+                                scrollBridge = scrollBridge,
+                                onAppClick = { viewModel.launchApp(it) },
+                                onAppLongClick = viewModel::openAppMenu,
+                                onToggleSortOrder = {
+                                    val next = if (state.settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
+                                        AppSortOrder.FREQUENCY
+                                    } else AppSortOrder.ALPHABETICAL
+                                    viewModel.updateSettings { it.copy(appSortOrder = next) }
+                                },
+                                onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                                onBack = {
+                                    appListInitialLetter = null
+                                    viewModel.returnHome()
+                                }
+                            )
+                        }
+
+                        LauncherDestination.SEARCH -> {
+                            SearchScreen(
+                                state = state,
+                                iconCache = viewModel.iconCache,
+                                onQueryChange = viewModel::updateSearchQuery,
+                                onAppClick = { viewModel.launchApp(it, fromSearch = true) },
+                                onAppLongClick = viewModel::openAppMenu,
+                                onClearHistory = viewModel::clearSearchHistory,
+                                onBack = viewModel::returnHome
+                            )
+                        }
+
+                        LauncherDestination.RECENTS -> {
+                            RecentsDeckScreen(
+                                state = state,
+                                iconCache = viewModel.iconCache,
+                                onOpenApp = { viewModel.launchApp(it) },
+                                onDismissRecent = viewModel::dismissRecentApp,
+                                onOpenAppInfo = viewModel::openAppInfo,
+                                onClearAll = viewModel::clearAllRecents,
+                                onOpenSystemRecents = viewModel::openSystemRecents,
+                                onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                                onBack = viewModel::returnHome
+                            )
+                        }
+
+                        LauncherDestination.SETTINGS -> {
+                            SettingsScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                onExportBackup = { exportBackupLauncher.launch("flow-launcher-backup.json") },
+                                onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onBack = viewModel::returnHome
+                            )
+                        }
+                    }
+
+                    // Single persistent AlphabetScrubber across HOME & APP_LIST:
+                    // Touching a letter on Home opens AppList and keeps scrubbing seamlessly in ONE gesture!
+                    if (state.settings.showAlphabetScrollbar &&
+                        (state.destination == LauncherDestination.HOME || state.destination == LauncherDestination.APP_LIST)
+                    ) {
+                        val scrubberOnRight = state.settings.handedness == HandednessOption.RIGHT
+                        AlphabetScrubber(
+                            availableLetters = availableLetters,
+                            hapticEnabled = state.settings.hapticFeedback,
+                            sensitivity = state.settings.alphabetSensitivity,
+                            isOnRight = scrubberOnRight,
+                            activeLetterOverride = if (state.destination == LauncherDestination.APP_LIST) {
+                                scrollBridge.activeLetter
+                            } else null,
+                            scrollProgress = {
+                                if (state.destination == LauncherDestination.APP_LIST) {
+                                    scrollBridge.getScrollProgress()
+                                } else 0f
                             },
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onSelectHandedness = { h ->
-                                viewModel.updateSettings { it.copy(handedness = h) }
+                            onFractionChanged = { fraction ->
+                                if (state.destination == LauncherDestination.HOME) {
+                                    val idx = (fraction * availableLetters.size).toInt()
+                                        .coerceIn(0, (availableLetters.size - 1).coerceAtLeast(0))
+                                    appListInitialLetter = availableLetters.getOrNull(idx)
+                                    viewModel.navigateTo(LauncherDestination.APP_LIST)
+                                } else {
+                                    scrollBridge.onFractionScroll?.invoke(fraction)
+                                }
                             },
-                            onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
-                            onOpenNotificationAccess = viewModel::openNotificationAccess,
-                            onRequestCalendarPermission = viewModel::requestCalendarPermission,
-                            onOpenUsageAccess = viewModel::openUsageAccess,
-                            onComplete = viewModel::completeOnboarding
-                        )
-                    }
-
-                    LauncherDestination.HOME -> {
-                        HomeScreen(
-                            state = state,
-                            iconCache = viewModel.iconCache,
-                            widgetHostManager = viewModel.widgetHostManager,
-                            onAppClick = { viewModel.launchApp(it) },
-                            onAppLongClick = viewModel::openAppMenu,
-                            onFolderClick = { viewModel.openFolder(it.id) },
-                            onOpenAppListAtLetter = { letter ->
-                                appListInitialLetter = letter
-                                viewModel.navigateTo(LauncherDestination.APP_LIST)
+                            onLetterSelected = { ch ->
+                                if (state.destination == LauncherDestination.HOME) {
+                                    appListInitialLetter = ch
+                                    viewModel.navigateTo(LauncherDestination.APP_LIST)
+                                } else {
+                                    scrollBridge.onLetterJump?.invoke(ch)
+                                }
                             },
-                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
-                            onOpenQuickPanel = { viewModel.toggleQuickPanel(true) },
-                            onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
-                            onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
-                            onRemoveWidget = viewModel::removeWidget,
-                            onMediaPlayPause = viewModel::mediaPlayPause,
-                            onMediaNext = viewModel::mediaNext,
-                            onMediaPrev = viewModel::mediaPrevious,
-                            onGestureSwipeUp = { viewModel.executeGesture(state.settings.swipeUpAction) },
-                            onGestureSwipeDown = { viewModel.executeGesture(state.settings.swipeDownAction) },
-                            onGestureSwipeLeft = { viewModel.executeGesture(state.settings.swipeLeftAction) },
-                            onGestureSwipeRight = { viewModel.executeGesture(state.settings.swipeRightAction) },
-                            onGestureDoubleTap = { viewModel.executeGesture(state.settings.doubleTapAction) },
-                            onGestureLongPress = { viewModel.executeGesture(state.settings.longPressHomeAction) },
-                            onToggleFocusMode = {
-                                viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
-                            }
-                        )
-                    }
-
-                    LauncherDestination.APP_LIST -> {
-                        AppListScreen(
-                            state = state,
-                            initialLetter = appListInitialLetter,
-                            iconCache = viewModel.iconCache,
-                            onAppClick = { viewModel.launchApp(it) },
-                            onAppLongClick = viewModel::openAppMenu,
-                            onToggleSortOrder = {
-                                val next = if (state.settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
-                                    AppSortOrder.FREQUENCY
-                                } else AppSortOrder.ALPHABETICAL
-                                viewModel.updateSettings { it.copy(appSortOrder = next) }
-                            },
-                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
-                            onBack = {
-                                appListInitialLetter = null
-                                viewModel.returnHome()
-                            }
-                        )
-                    }
-
-                    LauncherDestination.SEARCH -> {
-                        SearchScreen(
-                            state = state,
-                            iconCache = viewModel.iconCache,
-                            onQueryChange = viewModel::updateSearchQuery,
-                            onAppClick = { viewModel.launchApp(it, fromSearch = true) },
-                            onAppLongClick = viewModel::openAppMenu,
-                            onClearHistory = viewModel::clearSearchHistory,
-                            onBack = viewModel::returnHome
-                        )
-                    }
-
-                    LauncherDestination.RECENTS -> {
-                        RecentsDeckScreen(
-                            state = state,
-                            iconCache = viewModel.iconCache,
-                            onOpenApp = { viewModel.launchApp(it) },
-                            onDismissRecent = viewModel::dismissRecentApp,
-                            onOpenAppInfo = viewModel::openAppInfo,
-                            onClearAll = viewModel::clearAllRecents,
-                            onOpenSystemRecents = viewModel::openSystemRecents,
-                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
-                            onBack = viewModel::returnHome
-                        )
-                    }
-
-                    LauncherDestination.SETTINGS -> {
-                        SettingsScreen(
-                            state = state,
-                            viewModel = viewModel,
-                            onExportBackup = { exportBackupLauncher.launch("flow-launcher-backup.json") },
-                            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                            onBack = viewModel::returnHome
+                            modifier = Modifier
+                                .align(if (scrubberOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                                .fillMaxHeight(0.80f)
                         )
                     }
                 }

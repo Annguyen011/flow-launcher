@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,13 +106,17 @@ fun AlphabetScrubber(
         return (0.5f + (raw - 0.5f) * sensitivity.coerceIn(0.6f, 1.6f)).coerceIn(0f, 1f)
     }
 
+    val currentOnFractionChanged by rememberUpdatedState(onFractionChanged)
+    val currentOnLetterSelected by rememberUpdatedState(onLetterSelected)
+
     fun updateAtY(y: Float) {
         val half = bubbleSizePx / 2f
         targetTouchY = y.coerceIn(half, (containerHeightPx - half).coerceAtLeast(half))
         val fraction = fractionForY(y)
 
-        if (onFractionChanged != null) {
-            onFractionChanged(fraction)
+        val fractionCb = currentOnFractionChanged
+        if (fractionCb != null) {
+            fractionCb(fraction)
         }
 
         val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
@@ -121,8 +126,8 @@ fun AlphabetScrubber(
             if (hapticEnabled) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
-            if (onFractionChanged == null) {
-                onLetterSelected(letter)
+            if (fractionCb == null) {
+                currentOnLetterSelected(letter)
             }
         }
     }
@@ -137,7 +142,7 @@ fun AlphabetScrubber(
                 .width(36.dp)
                 .fillMaxHeight()
                 .onSizeChanged { containerHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                .pointerInput(letters, sensitivity, hapticEnabled, onFractionChanged) {
+                .pointerInput(letters, sensitivity, hapticEnabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()

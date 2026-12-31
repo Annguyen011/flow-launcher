@@ -70,6 +70,17 @@ private sealed interface AppListRow {
 }
 
 /**
+ * Shared scroll bridge allowing a single persistent AlphabetScrubber overlay to seamlessly
+ * transition from Home into AppList and keep scrubbing continuously without lifting the finger.
+ */
+class AppListScrollBridge {
+    var onFractionScroll: ((Float) -> Unit)? = null
+    var onLetterJump: ((Char) -> Unit)? = null
+    var getScrollProgress: () -> Float = { 0f }
+    var activeLetter by mutableStateOf<Char?>(null)
+}
+
+/**
  * Extreme-performance AppListScreen powered by Native Android RecyclerView + ViewHolder recycling.
  * Zero Compose recomposition while scrolling 200+ apps; locked 60fps even on budget Android 9 GPUs.
  */
@@ -78,6 +89,7 @@ fun AppListScreen(
     state: LauncherUiState,
     initialLetter: Char?,
     iconCache: AppIconCache,
+    scrollBridge: AppListScrollBridge? = null,
     onAppClick: (AppItem) -> Unit,
     onAppLongClick: (AppItem) -> Unit,
     onToggleSortOrder: () -> Unit,
@@ -188,6 +200,69 @@ fun AppListScreen(
             val idx = letterToIndex[initialLetter]
             if (idx != null) {
                 layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
+                firstVisibleIndex = idx
+                firstVisibleOffsetPx = 0
+            }
+        }
+    }
+
+    // Bind live RecyclerView controls into the persistent shared AlphabetScrubber bridge
+    DisposableEffect(
+        scrollBridge,
+        rows,
+        letterToIndex,
+        cumulativeTopsPx,
+        totalContentHeightPx,
+        viewportHeightPx,
+        layoutManagerRef
+    ) {
+        if (scrollBridge != null) {
+            scrollBridge.getScrollProgress = {
+                if (rows.isEmpty()) 0f
+                else {
+                    val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
+                    val firstIdx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
+                    val currentPx = cumulativeTopsPx[firstIdx] + firstVisibleOffsetPx
+                    (currentPx / scrollable).coerceIn(0f, 1f)
+                }
+            }
+            scrollBridge.onFractionScroll = { fraction ->
+                val lm = layoutManagerRef
+                if (lm != null && rows.isNotEmpty()) {
+                    val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(0f)
+                    val targetPx = (fraction * scrollable).coerceIn(0f, scrollable)
+                    var lo = 0
+                    var hi = rows.lastIndex
+                    while (lo < hi) {
+                        val mid = (lo + hi + 1) ushr 1
+                        if (cumulativeTopsPx[mid] <= targetPx) lo = mid else hi = mid - 1
+                    }
+                    val offsetPx = (targetPx - cumulativeTopsPx[lo]).toInt().coerceAtLeast(0)
+                    lm.scrollToPositionWithOffset(lo, -offsetPx)
+                    firstVisibleIndex = lo
+                    firstVisibleOffsetPx = offsetPx
+                    scrollBridge.activeLetter = when (val r = rows[lo]) {
+                        is AppListRow.Header -> r.letter
+                        is AppListRow.Entry -> r.app.alphabetBucket
+                    }
+                }
+            }
+            scrollBridge.onLetterJump = { ch ->
+                val idx = letterToIndex[ch]
+                if (idx != null) {
+                    layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
+                    firstVisibleIndex = idx
+                    firstVisibleOffsetPx = 0
+                    scrollBridge.activeLetter = ch
+                }
+            }
+        }
+        onDispose {
+            if (scrollBridge != null) {
+                scrollBridge.onFractionScroll = null
+                scrollBridge.onLetterJump = null
+                scrollBridge.getScrollProgress = { 0f }
+                scrollBridge.activeLetter = null
             }
         }
     }
@@ -281,7 +356,8 @@ fun AppListScreen(
                         )
                 )
 
-                if (settings.showAlphabetScrollbar && rows.isNotEmpty()) {
+                // Only render inline scrubber if not controlled by the shared persistent scrubber in MainActivity
+                if (scrollBridge == null && settings.showAlphabetScrollbar && rows.isNotEmpty()) {
                     val currentLetter = remember(rows, firstVisibleIndex) {
                         val idx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
                         when (val r = rows[idx]) {
