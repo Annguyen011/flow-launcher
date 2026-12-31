@@ -105,7 +105,8 @@ fun AppListScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(flowColors.panelSurface)
+            // Solid opaque background eliminates full-screen wallpaper alpha overdraw during 60fps scroll
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -209,7 +210,8 @@ fun AppListScreen(
                         onLetterSelected = { ch ->
                             val idx = letterToIndex[ch]
                             if (idx != null) {
-                                scope.launch { listState.scrollToItem(idx) }
+                                // Synchronous zero-coroutine scroll request for instant 1-frame jump
+                                listState.requestScrollToItem(idx)
                             }
                         },
                         modifier = Modifier

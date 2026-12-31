@@ -8,12 +8,18 @@ import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.flow.launcher.core.preferences.IconShapeOption
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,7 +57,17 @@ class AppIconCache @Inject constructor(
     @Volatile
     private var iconPackResources: Resources? = null
 
+    @Volatile
+    private var activeIconShape: IconShapeOption = IconShapeOption.SQUIRCLE
+
     fun getCached(key: String): ImageBitmap? = cache.get(key)
+
+    fun setIconShape(shape: IconShapeOption) {
+        if (activeIconShape != shape) {
+            activeIconShape = shape
+            cache.evictAll()
+        }
+    }
 
     fun clear() {
         cache.evictAll()
@@ -176,17 +192,41 @@ class AppIconCache @Inject constructor(
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
-        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+        val raw = if (drawable is BitmapDrawable && drawable.bitmap != null) {
             val src = drawable.bitmap
-            if (src.width <= sizePx && src.height <= sizePx) {
-                return src
+            if (src.width == sizePx && src.height == sizePx) src
+            else Bitmap.createScaledBitmap(src, sizePx, sizePx, true)
+        } else {
+            Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also { bmp ->
+                val c = Canvas(bmp)
+                drawable.setBounds(0, 0, c.width, c.height)
+                drawable.draw(c)
             }
-            return Bitmap.createScaledBitmap(src, sizePx, sizePx, true)
         }
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, canvas.width, canvas.height)
-        drawable.draw(canvas)
-        return bitmap
+
+        // Pre-clip icon shape once on IO thread so LazyColumn never runs GPU clip paths during scroll!
+        if (activeIconShape == IconShapeOption.SYSTEM) return raw
+
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+        val path = Path()
+        when (activeIconShape) {
+            IconShapeOption.CIRCLE -> path.addOval(rect, Path.Direction.CW)
+            IconShapeOption.SQUIRCLE -> {
+                val r = sizePx * 0.28f
+                path.addRoundRect(rect, r, r, Path.Direction.CW)
+            }
+            IconShapeOption.ROUNDED_SQUARE -> {
+                val r = sizePx * 0.18f
+                path.addRoundRect(rect, r, r, Path.Direction.CW)
+            }
+            IconShapeOption.SYSTEM -> path.addRect(rect, Path.Direction.CW)
+        }
+        canvas.drawPath(path, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(raw, 0f, 0f, paint)
+        return out
     }
 }
