@@ -1106,13 +1106,15 @@ fun SettingsScreen(
 
                     item {
                         // Secret Stealth Vault entry: 7 rapid taps on the innocent version footer (no ripple/hint!)
-                        Text(
-                            text = "Flow Launcher v${BuildConfig.VERSION_NAME} · Offline-first · Zero ads & trackers",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = FlowSpacing.sm, vertical = FlowSpacing.xs)
-                                .clickable(
+                        Column(
+                            modifier = Modifier.padding(horizontal = FlowSpacing.sm, vertical = FlowSpacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Flow Launcher v${BuildConfig.VERSION_NAME} · Offline-first · Zero ads & trackers",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clickable(
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                     indication = null
                                 ) {
@@ -1128,7 +1130,23 @@ fun SettingsScreen(
                                         showStealthVault = true
                                     }
                                 }
-                        )
+                            )
+                            Text(
+                                text = "© Annguyen011 · github.com/Annguyen011/flow-launcher",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                                modifier = Modifier.clickable {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse("https://github.com/Annguyen011/flow-launcher")
+                                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
