@@ -63,6 +63,7 @@ enum class ClockStyleOption {
 @Serializable
 enum class GestureAction {
     NONE,
+    OPEN_RECENTS,
     OPEN_SEARCH,
     OPEN_APP_LIST,
     OPEN_QUICK_PANEL,
@@ -129,7 +130,7 @@ data class LauncherSettings(
     val autoOpenSingleResult: Boolean = false,
 
     // Gestures
-    val swipeUpAction: GestureAction = GestureAction.OPEN_SEARCH,
+    val swipeUpAction: GestureAction = GestureAction.OPEN_RECENTS,
     val swipeDownAction: GestureAction = GestureAction.EXPAND_NOTIFICATIONS,
     val swipeLeftAction: GestureAction = GestureAction.OPEN_QUICK_PANEL,
     val swipeRightAction: GestureAction = GestureAction.OPEN_APP_LIST,

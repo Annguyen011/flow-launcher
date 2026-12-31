@@ -323,6 +323,19 @@ class AppRepository @Inject constructor(
         customizationDao.upsert(existing.copy(isDistracting = distracting))
     }
 
+    suspend fun dismissRecentApp(appKey: String) {
+        val existing = customizationDao.get(appKey) ?: return
+        customizationDao.upsert(existing.copy(lastLaunchedAt = 0L))
+    }
+
+    suspend fun clearAllRecentApps() {
+        val all = customizationDao.getAll()
+        val updated = all.filter { it.lastLaunchedAt > 0L }.map { it.copy(lastLaunchedAt = 0L) }
+        if (updated.isNotEmpty()) {
+            customizationDao.upsertAll(updated)
+        }
+    }
+
     suspend fun createFolder(name: String, showOnHome: Boolean = true): Long {
         val existing = folderDao.getFolders()
         return folderDao.upsertFolder(

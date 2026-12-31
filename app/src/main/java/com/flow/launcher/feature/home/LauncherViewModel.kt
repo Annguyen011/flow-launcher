@@ -55,6 +55,7 @@ enum class LauncherDestination {
     HOME,
     APP_LIST,
     SEARCH,
+    RECENTS,
     SETTINGS,
     ONBOARDING
 }
@@ -397,6 +398,23 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch { appRepository.setAppDistracting(app.id, distracting) }
     }
 
+    fun dismissRecentApp(app: AppItem) {
+        viewModelScope.launch { appRepository.dismissRecentApp(app.id) }
+    }
+
+    fun clearAllRecents() {
+        viewModelScope.launch {
+            appRepository.clearAllRecentApps()
+            _effects.tryEmit(LauncherEffect.Toast("Cleared recent apps list"))
+        }
+    }
+
+    fun openSystemRecents() {
+        if (!FlowAccessibilityService.openRecents()) {
+            _effects.tryEmit(LauncherEffect.OpenAccessibilitySettings)
+        }
+    }
+
     fun createFolder(name: String, initialAppKey: String? = null) {
         viewModelScope.launch {
             val id = appRepository.createFolder(name)
@@ -454,6 +472,7 @@ class LauncherViewModel @Inject constructor(
     fun executeGesture(action: GestureAction) {
         when (action) {
             GestureAction.NONE -> Unit
+            GestureAction.OPEN_RECENTS -> navigateTo(LauncherDestination.RECENTS)
             GestureAction.OPEN_SEARCH -> navigateTo(LauncherDestination.SEARCH)
             GestureAction.OPEN_APP_LIST -> navigateTo(LauncherDestination.APP_LIST)
             GestureAction.OPEN_QUICK_PANEL -> toggleQuickPanel(true)

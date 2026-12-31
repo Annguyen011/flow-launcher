@@ -32,6 +32,7 @@ import com.flow.launcher.feature.home.LauncherDestination
 import com.flow.launcher.feature.home.LauncherEffect
 import com.flow.launcher.feature.home.LauncherViewModel
 import com.flow.launcher.feature.onboarding.OnboardingScreen
+import com.flow.launcher.feature.recents.RecentsDeckScreen
 import com.flow.launcher.feature.search.SearchScreen
 import com.flow.launcher.feature.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
@@ -211,6 +212,20 @@ class MainActivity : AppCompatActivity() {
                             onAppClick = { viewModel.launchApp(it, fromSearch = true) },
                             onAppLongClick = viewModel::openAppMenu,
                             onClearHistory = viewModel::clearSearchHistory,
+                            onBack = viewModel::returnHome
+                        )
+                    }
+
+                    LauncherDestination.RECENTS -> {
+                        RecentsDeckScreen(
+                            state = state,
+                            iconCache = viewModel.iconCache,
+                            onOpenApp = { viewModel.launchApp(it) },
+                            onDismissRecent = viewModel::dismissRecentApp,
+                            onOpenAppInfo = viewModel::openAppInfo,
+                            onClearAll = viewModel::clearAllRecents,
+                            onOpenSystemRecents = viewModel::openSystemRecents,
+                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
                             onBack = viewModel::returnHome
                         )
                     }

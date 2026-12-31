@@ -51,5 +51,10 @@ class FlowAccessibilityService : AccessibilityService() {
             val service = instanceRef?.get() ?: return false
             return service.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         }
+
+        fun openRecents(): Boolean {
+            val service = instanceRef?.get() ?: return false
+            return service.performGlobalAction(GLOBAL_ACTION_RECENTS)
+        }
     }
 }
