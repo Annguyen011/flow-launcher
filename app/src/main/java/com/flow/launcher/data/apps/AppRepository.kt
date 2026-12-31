@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -71,6 +72,8 @@ class AppRepository @Inject constructor(
     private val myUserHandle = Process.myUserHandle()
 
     private val rawInstalledApps = MutableStateFlow<List<RawInstalledApp>>(emptyList())
+    private val _isLoadingApps = MutableStateFlow(true)
+    val isLoadingApps: StateFlow<Boolean> = _isLoadingApps.asStateFlow()
 
     val allApps: StateFlow<List<AppItem>> = combine(
         rawInstalledApps,
@@ -170,17 +173,25 @@ class AppRepository @Inject constructor(
 
     fun refreshInstalledApps() {
         scope.launch {
-            val loaded = queryAllLaunchableApps()
-            rawInstalledApps.value = loaded
-            // Prefetch icons lightly in background (capped to first 120 to avoid excess memory pressure)
-            loaded.take(120).forEach { raw ->
-                if (iconCache.getCachedBitmap(raw.key.id) == null) {
-                    iconCache.loadBitmap(
-                        cacheKey = raw.key.id,
-                        componentName = raw.key.toComponentName(),
-                        userHandle = raw.userHandle
-                    )
+            _isLoadingApps.value = true
+            try {
+                val loaded = queryAllLaunchableApps()
+                // Preserve previous valid snapshot if LauncherApps transiently returns empty due to system error
+                if (loaded.isNotEmpty() || rawInstalledApps.value.isEmpty()) {
+                    rawInstalledApps.value = loaded
                 }
+                // Light background icon warmup only for uncached top apps
+                rawInstalledApps.value.take(120).forEach { raw ->
+                    if (iconCache.getCachedBitmap(raw.key.id) == null) {
+                        iconCache.loadBitmap(
+                            cacheKey = raw.key.id,
+                            componentName = raw.key.toComponentName(),
+                            userHandle = raw.userHandle
+                        )
+                    }
+                }
+            } finally {
+                _isLoadingApps.value = false
             }
         }
     }
@@ -276,15 +287,34 @@ class AppRepository @Inject constructor(
         return result
     }
 
-    fun openAppInfo(app: AppItem) {
-        runCatching {
-            launcherApps?.startAppDetailsActivity(
-                app.key.toComponentName(),
-                app.userHandle,
-                null,
-                null
-            )
+    /**
+     * Opens official Android App Info / Force Stop screen for [app].
+     * Uses LauncherApps.startAppDetailsActivity() first (Work-Profile aware),
+     * falling back to Settings.ACTION_APPLICATION_DETAILS_SETTINGS only for personal profile apps.
+     */
+    fun openAppInfo(app: AppItem): Boolean {
+        val la = launcherApps
+        if (la != null) {
+            val viaLauncherApps = runCatching {
+                la.startAppDetailsActivity(
+                    app.key.toComponentName(),
+                    app.userHandle,
+                    null,
+                    null
+                )
+                true
+            }.getOrDefault(false)
+            if (viaLauncherApps) return true
         }
+        if (app.isWorkProfile) return false
+        return runCatching {
+            val intent = Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${app.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     fun requestUninstall(app: AppItem) {
@@ -363,6 +393,8 @@ class AppRepository @Inject constructor(
         customizationDao.upsert(existing.copy(isHidden = hidden))
         if (hidden) {
             favoriteDao.delete(appKey)
+            pinnedRecentDao.unpin(appKey)
+            customizationDao.clearLastLaunchedAt(appKey)
         }
     }
 
@@ -371,16 +403,25 @@ class AppRepository @Inject constructor(
         customizationDao.upsert(existing.copy(isDistracting = distracting))
     }
 
-    suspend fun dismissRecentApp(appKey: String) {
-        val existing = customizationDao.get(appKey) ?: return
-        customizationDao.upsert(existing.copy(lastLaunchedAt = 0L))
+    /**
+     * Removes an app from Flow's Recent History atomically (never overwrites launchCount).
+     * Optionally also removes its pin if [alsoUnpin] is true.
+     */
+    suspend fun dismissRecentApp(appKey: String, alsoUnpin: Boolean = true) {
+        customizationDao.clearLastLaunchedAt(appKey)
+        if (alsoUnpin) {
+            pinnedRecentDao.unpin(appKey)
+        }
     }
 
-    suspend fun clearAllRecentApps() {
-        val all = customizationDao.getAll()
-        val updated = all.filter { it.lastLaunchedAt > 0L }.map { it.copy(lastLaunchedAt = 0L) }
-        if (updated.isNotEmpty()) {
-            customizationDao.upsertAll(updated)
+    /**
+     * Clears Flow's Recent History atomically.
+     * Preserves pinned entries unless [includePinned] is true.
+     */
+    suspend fun clearAllRecentApps(includePinned: Boolean = false) {
+        customizationDao.clearAllLastLaunchedAt()
+        if (includePinned) {
+            pinnedRecentDao.clearAll()
         }
     }
 

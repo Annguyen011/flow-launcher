@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -34,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -85,11 +87,14 @@ object StealthVaultCrypto {
 @Composable
 fun StealthVaultDialog(
     storedPinHash: String,
+    autoDismissSystemNotifs: Boolean,
     allApps: List<AppItem>,
     isVi: Boolean,
     onSavePinHash: (String) -> Unit,
-    onLaunchHiddenApp: (AppItem) -> Unit,
+    onToggleAutoDismissSystemNotifs: (Boolean) -> Unit,
+    onLaunchHiddenApp: (AppItem) -> Boolean,
     onOpenHiddenAppSettings: (AppItem) -> Unit = {},
+    onOpenSystemRecents: () -> Unit = {},
     onToggleHideApp: (AppItem, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -286,6 +291,12 @@ fun StealthVaultDialog(
                         }
                         Row {
                             IconButton(onClick = {
+                                onDismiss()
+                                onOpenSystemRecents()
+                            }) {
+                                Icon(Icons.Outlined.ViewCarousel, contentDescription = t("Mở đa nhiệm Android", "Android System Recents"))
+                            }
+                            IconButton(onClick = {
                                 isSettingPin = true
                                 firstPinDraft = null
                                 pinInput = ""
@@ -312,10 +323,39 @@ fun StealthVaultDialog(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = t("Tự xóa thông báo hệ thống của app ẩn", "Auto-dismiss system notifications"),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                text = t(
+                                    "Mặc định chỉ ẩn trong Flow. Bật tùy chọn này sẽ tự xóa thông báo khỏi thanh trạng thái Android (cần Quyền thông báo).",
+                                    "By default only hidden in Flow. Enabling also clears notifications from Android's status bar."
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = autoDismissSystemNotifs,
+                            onCheckedChange = onToggleAutoDismissSystemNotifs
+                        )
+                    }
+
                     Text(
                         text = t(
-                            "Thông báo của app ẩn tự động bị ẩn & dọn sạch (khi bật quyền Thông báo), không lưu lịch sử khi thoát về Home. Bấm biểu tượng khiên để tắt quyền Tệp hoặc Buộc dừng trong Android.",
-                            "Hidden app notifications are auto-silenced (with Notification Access) and never saved in Recents. Tap the shield icon to revoke File/Storage permissions or Force Stop in Android."
+                            "Lưu ý: Ẩn trong Flow không ẩn ứng dụng khỏi hệ điều hành Android. Bấm biểu tượng Khiên để mở 'Buộc dừng trong cài đặt Android', hoặc mở Đa nhiệm Android ở góc trên.",
+                            "Note: Hiding in Flow does not hide apps from Android OS. Tap Shield for 'Force Stop in Android Settings', or open Android Recents above."
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -352,8 +392,9 @@ fun StealthVaultDialog(
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                             .clickable {
-                                                onLaunchHiddenApp(app)
-                                                onDismiss()
+                                                if (onLaunchHiddenApp(app)) {
+                                                    onDismiss()
+                                                }
                                             }
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -378,7 +419,7 @@ fun StealthVaultDialog(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Shield,
-                                                contentDescription = t("Quyền tệp & Buộc dừng", "Permissions & Force Stop"),
+                                                contentDescription = t("Buộc dừng trong cài đặt Android", "Force Stop in Android Settings"),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(18.dp)
                                             )

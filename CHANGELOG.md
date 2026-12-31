@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.2] - 2027-01-01
+
+### Fixed (P0 — Stability, Recents, Stealth Vault & Lifecycle)
+- **Recents Deck Honest Separation**: Clearly separated **Flow Recent History** from **Android System Recents**; renamed actions to *"Xóa khỏi lịch sử"* and *"Xóa toàn bộ lịch sử"*; promoted **"Đa nhiệm hệ thống"** as primary action; added `preferSystemRecents` setting.
+- **Real Android System Recents Gestures**: Added dedicated `GestureAction.OPEN_SYSTEM_RECENTS` and `GestureAction.OPEN_FLOW_RECENTS` with `SystemActionResult` (`SUCCESS`, `SERVICE_NOT_CONNECTED`, `ACTION_REJECTED`), preventing repeated Accessibility Settings loops and providing navigation-bar fallback guidance.
+- **Activity Lifecycle & Home Navigation State Manager**: Tracked `externalAppLaunched`, `launchedFromVault`, and `awaitingActivityResult` in `LauncherViewModel` + `MainActivity.onResume()` so returning from external apps (and Stealth Vault) reliably lands on Home without breaking Settings permission/widget/SAF result flows. Added optional `returnToPreviousScreenAfterApp` toggle.
+- **Stealth Vault Lifecycle & Opt-in Notification Dismissal**: Made system status-bar notification dismissal for hidden apps strictly **opt-in** (`autoDismissHiddenSystemNotifications = false` by default — default only hides previews inside Flow). Added *"Buộc dừng trong cài đặt Android"* and *"Mở đa nhiệm Android"* directly inside Stealth Vault; only dismisses Vault when app launch succeeds.
+- **Force Stop / App Info Fallback**: `AppRepository.openAppInfo()` now falls back to `Settings.ACTION_APPLICATION_DETAILS_SETTINGS` (personal profile only) if `LauncherApps.startAppDetailsActivity()` is unavailable, reporting failure clearly without ever falsely claiming an app was force-stopped.
+
+### Fixed (P1 — Pinned Recents, Search, Snapshot Safety & Performance)
+- **Atomic Pinned Recents & History**: Replaced read-modify-write `dismissRecentApp` / `clearAllRecentApps` with atomic SQL queries (`clearLastLaunchedAt`, `clearAllLastLaunchedAt`); swiping a pinned card now handles unpinning cleanly, and Clear History lets users choose between keeping or clearing pinned cards.
+- **Search Auto-Open Leak**: Fixed `updateSearchQuery()` auto-open to strictly use Focus & Hidden-filtered `visibleApps` instead of `allApps`.
+- **App List Snapshot Protection & Manual Refresh**: Preserved previous valid app list if `LauncherApps` transiently returns empty, exposed `isLoadingApps`, and added **"Làm mới danh sách ứng dụng"** in Settings.
+- **Performance**: Removed redundant `iconCache.preloadBatch()` during `refreshEnvironmentState()`.
+
+---
+
 ## [1.1.1] - 2026-12-31
 
 ### Added

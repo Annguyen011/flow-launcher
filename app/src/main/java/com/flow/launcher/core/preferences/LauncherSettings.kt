@@ -89,6 +89,8 @@ enum class ClockStyleOption {
 enum class GestureAction {
     NONE,
     OPEN_RECENTS,
+    OPEN_FLOW_RECENTS,
+    OPEN_SYSTEM_RECENTS,
     OPEN_SEARCH,
     OPEN_APP_LIST,
     OPEN_QUICK_PANEL,
@@ -253,6 +255,11 @@ data class LauncherSettings(
 
     // Stealth Hidden Vault (salted SHA-256 hash only; NEVER exported in JSON backups)
     val hiddenVaultPinHash: String = "",
+    val autoDismissHiddenSystemNotifications: Boolean = false,
+
+    // Recents & Navigation behavior (v1.1.2)
+    val preferSystemRecents: Boolean = false,
+    val returnToPreviousScreenAfterApp: Boolean = false,
 
     // Language & Onboarding
     val language: AppLanguageOption = AppLanguageOption.SYSTEM,

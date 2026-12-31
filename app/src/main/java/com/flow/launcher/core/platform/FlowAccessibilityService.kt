@@ -52,9 +52,18 @@ class FlowAccessibilityService : AccessibilityService() {
             return service.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         }
 
-        fun openRecents(): Boolean {
-            val service = instanceRef?.get() ?: return false
-            return service.performGlobalAction(GLOBAL_ACTION_RECENTS)
+        fun openRecents(): Boolean = openRecentsResult() == SystemActionResult.SUCCESS
+
+        fun openRecentsResult(): SystemActionResult {
+            val service = instanceRef?.get() ?: return SystemActionResult.SERVICE_NOT_CONNECTED
+            val ok = runCatching { service.performGlobalAction(GLOBAL_ACTION_RECENTS) }.getOrDefault(false)
+            return if (ok) SystemActionResult.SUCCESS else SystemActionResult.ACTION_REJECTED
         }
     }
+}
+
+enum class SystemActionResult {
+    SUCCESS,
+    SERVICE_NOT_CONNECTED,
+    ACTION_REJECTED
 }

@@ -88,7 +88,12 @@ class FlowNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn != null && sbn.packageName in NotificationBridge.hiddenPackages && sbn.isClearable) {
+        // Only dismiss system status-bar notifications for hidden apps if user explicitly enabled opt-in setting!
+        if (sbn != null &&
+            NotificationBridge.autoDismissHiddenSystemNotifications &&
+            sbn.packageName in NotificationBridge.hiddenPackages &&
+            sbn.isClearable
+        ) {
             runCatching { cancelNotification(sbn.key) }
         }
         syncAllNotifications()
@@ -96,6 +101,7 @@ class FlowNotificationListenerService : NotificationListenerService() {
     }
 
     fun purgeHiddenNotifications() {
+        if (!NotificationBridge.autoDismissHiddenSystemNotifications) return
         val hidden = NotificationBridge.hiddenPackages
         if (hidden.isEmpty()) return
         val active = runCatching { activeNotifications }.getOrNull() ?: return
@@ -267,11 +273,23 @@ object NotificationBridge {
     var hiddenPackages: Set<String> = emptySet()
         private set
 
-    fun setHiddenPackages(packages: Set<String>) {
-        if (hiddenPackages != packages) {
+    @Volatile
+    var autoDismissHiddenSystemNotifications: Boolean = false
+        private set
+
+    fun setHiddenConfig(packages: Set<String>, autoDismissSystem: Boolean) {
+        val changed = hiddenPackages != packages || autoDismissHiddenSystemNotifications != autoDismissSystem
+        if (changed) {
             hiddenPackages = packages
-            FlowNotificationListenerService.getInstance()?.purgeHiddenNotifications()
+            autoDismissHiddenSystemNotifications = autoDismissSystem
+            if (autoDismissSystem) {
+                FlowNotificationListenerService.getInstance()?.purgeHiddenNotifications()
+            }
         }
+    }
+
+    fun setHiddenPackages(packages: Set<String>) {
+        setHiddenConfig(packages, autoDismissHiddenSystemNotifications)
     }
 
     private val _isConnected = MutableStateFlow(false)

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MusicNote
@@ -889,6 +890,29 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
+                        SectionLabel(t("ĐA NHIỆM & ĐIỀU HƯỚNG", "RECENTS & NAVIGATION"))
+                        SettingsCardGroup {
+                            ToggleRow(
+                                icon = Icons.Outlined.Layers,
+                                label = t("Ưu tiên Đa nhiệm hệ thống Android", "Prefer Android System Recents"),
+                                checked = s.preferSystemRecents
+                            ) { v -> viewModel.updateSettings { it.copy(preferSystemRecents = v) } }
+                            HairlineDivider()
+                            ToggleRow(
+                                icon = Icons.Outlined.Apps,
+                                label = t("Giữ Danh sách app khi thoát ứng dụng", "Stay on App List after exiting app"),
+                                checked = s.returnToPreviousScreenAfterApp
+                            ) { v -> viewModel.updateSettings { it.copy(returnToPreviousScreenAfterApp = v) } }
+                            HairlineDivider()
+                            ActionRow(
+                                icon = Icons.Outlined.RestartAlt,
+                                title = t("Làm mới danh sách ứng dụng", "Refresh App List"),
+                                value = t("Cập nhật", "Refresh")
+                            ) { viewModel.refreshAppList() }
+                        }
+                    }
+
+                    item {
                         SectionLabel(t("CỬ CHỈ MÀN HÌNH CHÍNH", "HOME GESTURES"))
                         SettingsCardGroup {
                             GesturePickerRow(Icons.Outlined.SwipeUp, t("Vuốt lên", "Swipe Up"), s.swipeUpAction, isVi) {
@@ -1191,13 +1215,18 @@ fun SettingsScreen(
     if (showStealthVault) {
         StealthVaultDialog(
             storedPinHash = s.hiddenVaultPinHash,
+            autoDismissSystemNotifs = s.autoDismissHiddenSystemNotifications,
             allApps = state.allApps,
             isVi = isVi,
             onSavePinHash = { hash ->
                 viewModel.updateSettings { it.copy(hiddenVaultPinHash = hash) }
             },
-            onLaunchHiddenApp = { app -> viewModel.launchApp(app) },
+            onToggleAutoDismissSystemNotifs = { enabled ->
+                viewModel.updateSettings { it.copy(autoDismissHiddenSystemNotifications = enabled) }
+            },
+            onLaunchHiddenApp = { app -> viewModel.launchApp(app, fromVault = true) },
             onOpenHiddenAppSettings = { app -> viewModel.openAppInfo(app) },
+            onOpenSystemRecents = viewModel::openSystemRecents,
             onToggleHideApp = { app, hidden -> viewModel.setAppHidden(app, hidden) },
             onDismiss = { showStealthVault = false }
         )
@@ -1572,7 +1601,9 @@ private fun AppLanguageOption.prettyName(isVi: Boolean = false): String = when (
 
 private fun GestureAction.prettyName(isVi: Boolean = false): String = when (this) {
     GestureAction.NONE -> if (isVi) "Không" else "None"
-    GestureAction.OPEN_RECENTS -> if (isVi) "Ứng dụng gần đây" else "Recent Apps"
+    GestureAction.OPEN_RECENTS -> if (isVi) "Đa nhiệm (Theo mặc định)" else "Recents (Default)"
+    GestureAction.OPEN_FLOW_RECENTS -> if (isVi) "Lịch sử Flow" else "Flow Recent History"
+    GestureAction.OPEN_SYSTEM_RECENTS -> if (isVi) "Đa nhiệm hệ thống Android" else "Android System Recents"
     GestureAction.OPEN_SEARCH -> if (isVi) "Tìm kiếm" else "Search"
     GestureAction.OPEN_APP_LIST -> if (isVi) "Tất cả ứng dụng" else "All Apps"
     GestureAction.OPEN_QUICK_PANEL -> if (isVi) "Bảng truy cập nhanh" else "Quick Panel"

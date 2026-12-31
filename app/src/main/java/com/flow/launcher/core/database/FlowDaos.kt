@@ -65,6 +65,12 @@ interface AppCustomizationDao {
         incrementLaunchCount(appKey, timestamp)
     }
 
+    @Query("UPDATE app_customizations SET lastLaunchedAt = 0 WHERE appKey = :appKey")
+    suspend fun clearLastLaunchedAt(appKey: String)
+
+    @Query("UPDATE app_customizations SET lastLaunchedAt = 0 WHERE lastLaunchedAt > 0")
+    suspend fun clearAllLastLaunchedAt()
+
     @Query("DELETE FROM app_customizations")
     suspend fun clearAll()
 }

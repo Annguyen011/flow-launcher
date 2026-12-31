@@ -5,12 +5,15 @@ import com.flow.launcher.core.common.UniversalSearchProviders
 import com.flow.launcher.core.common.VietnameseTextUtils
 import com.flow.launcher.core.platform.OemCompatibilityHelper
 import com.flow.launcher.core.platform.OemFamily
+import com.flow.launcher.core.platform.SystemActionResult
 import com.flow.launcher.core.preferences.CustomThemeConfig
 import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.FocusProfileConfig
 import com.flow.launcher.core.preferences.FocusProfileMode
+import com.flow.launcher.core.preferences.GestureAction
 import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.SmartIconStyle
+import com.flow.launcher.data.notifications.NotificationBridge
 import com.flow.launcher.feature.settings.StealthVaultCrypto
 import com.flow.launcher.feature.settings.ThemeStudioCodec
 import com.flow.launcher.data.apps.AppRepository
@@ -201,5 +204,23 @@ class V110StabilityAndFeatureTests {
         assertTrue(StealthVaultCrypto.verifyPin("2468", hash))
         assertFalse(StealthVaultCrypto.verifyPin("1234", hash))
         assertFalse(StealthVaultCrypto.verifyPin("12", hash))
+    }
+
+    @Test
+    fun v112_defaultsRespectPrivacyAndRecentsSeparation() {
+        val defaults = LauncherSettings()
+        assertFalse("System notification dismissal for hidden apps must be opt-in", defaults.autoDismissHiddenSystemNotifications)
+        assertFalse("Return to Home should be default after external app", defaults.returnToPreviousScreenAfterApp)
+        assertTrue(GestureAction.entries.contains(GestureAction.OPEN_SYSTEM_RECENTS))
+        assertTrue(GestureAction.entries.contains(GestureAction.OPEN_FLOW_RECENTS))
+        assertEquals(3, SystemActionResult.entries.size)
+    }
+
+    @Test
+    fun v112_notificationBridgeDefaultsAutoDismissOff() {
+        NotificationBridge.setHiddenConfig(setOf("com.secret.app"), autoDismissSystem = false)
+        assertTrue("com.secret.app" in NotificationBridge.hiddenPackages)
+        assertFalse(NotificationBridge.autoDismissHiddenSystemNotifications)
+        NotificationBridge.setHiddenConfig(emptySet(), autoDismissSystem = false)
     }
 }

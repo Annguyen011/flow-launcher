@@ -16,6 +16,7 @@ import com.flow.launcher.core.platform.DefaultLauncherHelper
 import com.flow.launcher.core.platform.FlowAccessibilityService
 import com.flow.launcher.core.platform.IconPackInfo
 import com.flow.launcher.core.platform.LocaleHelper
+import com.flow.launcher.core.platform.SystemActionResult
 import com.flow.launcher.core.platform.WallpaperContrastHelper
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
@@ -158,6 +159,18 @@ class LauncherViewModel @Inject constructor(
     private var resumeRefreshJob: Job? = null
     private var lastEnvRefreshAtMs: Long = 0L
 
+    // Navigation State Manager flags (P0-7: consistent Home return without breaking ActivityResult flows)
+    @Volatile
+    private var externalAppLaunched: Boolean = false
+    @Volatile
+    private var launchedFromVault: Boolean = false
+    @Volatile
+    private var awaitingActivityResult: Boolean = false
+    @Volatile
+    private var accessibilityPromptShownThisSession: Boolean = false
+
+    val isLoadingApps: StateFlow<Boolean> = appRepository.isLoadingApps
+
     private val _effects = MutableSharedFlow<LauncherEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<LauncherEffect> = _effects.asSharedFlow()
 
@@ -272,7 +285,10 @@ class LauncherViewModel @Inject constructor(
         }
 
         val hiddenPkgs = core.apps.filter { it.isHidden }.map { it.packageName }.toSet()
-        com.flow.launcher.data.notifications.NotificationBridge.setHiddenPackages(hiddenPkgs)
+        com.flow.launcher.data.notifications.NotificationBridge.setHiddenConfig(
+            packages = hiddenPkgs,
+            autoDismissSystem = settings.autoDismissHiddenSystemNotifications
+        )
         val filteredNotifs = core.notifications
             .filter { it.packageName !in hiddenPkgs }
             .filter { n ->
@@ -371,14 +387,45 @@ class LauncherViewModel @Inject constructor(
             if (wellbeingRepository.hasUsageStatsPermission() && _destination.value == LauncherDestination.SETTINGS) {
                 _todayUsage.value = wellbeingRepository.loadTodayUsage(appRepository.allApps.value)
             }
-            // Silently re-warm any icons evicted during deep sleep on low-RAM phones
-            val apps = appRepository.allApps.value
-            if (apps.isNotEmpty() && s.showAppIcons && !s.ultraMinimalMode) {
-                iconCache.preloadBatch(
-                    apps.filter { !it.isHidden }.map { Triple(it.id, it.key.toComponentName(), it.userHandle) }
-                )
+        }
+    }
+
+    fun markAwaitingActivityResult(awaiting: Boolean = true) {
+        awaitingActivityResult = awaiting
+    }
+
+    fun refreshAppList() {
+        appRepository.refreshInstalledApps()
+        _effects.tryEmit(LauncherEffect.Toast("Refreshing installed apps..."))
+    }
+
+    /**
+     * Called from MainActivity.onResume().
+     * Cleanly restores Home (or keeps App List if user enabled returnToPreviousScreenAfterApp)
+     * after returning from an external app, without breaking Settings/Permission/Widget result flows.
+     */
+    fun onLauncherResumed() {
+        if (awaitingActivityResult) {
+            awaitingActivityResult = false
+            refreshEnvironmentState(force = true)
+            return
+        }
+        if (externalAppLaunched) {
+            val fromVault = launchedFromVault
+            externalAppLaunched = false
+            launchedFromVault = false
+            val keepPrevious = !fromVault &&
+                uiState.value.settings.returnToPreviousScreenAfterApp &&
+                _destination.value == LauncherDestination.APP_LIST
+            if (!keepPrevious) {
+                returnHome()
+            } else {
+                _selectedAppForMenu.value = null
+                _openFolderId.value = null
+                _showQuickPanel.value = false
             }
         }
+        refreshEnvironmentState(force = false)
     }
 
     fun navigateTo(dest: LauncherDestination) {
@@ -390,11 +437,20 @@ class LauncherViewModel @Inject constructor(
         _openFolderId.value = null
     }
 
+    fun openRecentsPreferred() {
+        if (uiState.value.settings.preferSystemRecents) {
+            openSystemRecents()
+        } else {
+            navigateTo(LauncherDestination.RECENTS)
+        }
+    }
+
     fun returnHome() {
         _selectedAppForMenu.value = null
         _openFolderId.value = null
         _showQuickPanel.value = false
         _showWidgetPicker.value = false
+        _pendingDistractingApp.value = null
         _searchQuery.value = ""
         if (uiState.value.settings.onboardingCompleted) {
             _destination.value = LauncherDestination.HOME
@@ -404,33 +460,38 @@ class LauncherViewModel @Inject constructor(
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
         if (uiState.value.settings.autoOpenSingleResult && query.trim().length >= 2) {
-            val matches = searchAppsUseCase(uiState.value.allApps, query)
+            // Strictly use Focus & Hidden filtered visibleApps (never auto-open hidden or blocked apps!)
+            val matches = searchAppsUseCase(uiState.value.visibleApps, query, includeHidden = false)
             if (matches.size == 1) {
                 launchApp(matches.first(), fromSearch = true)
             }
         }
     }
 
-    fun launchApp(app: AppItem, fromSearch: Boolean = false, bypassFocusConfirm: Boolean = false) {
+    fun launchApp(
+        app: AppItem,
+        fromSearch: Boolean = false,
+        bypassFocusConfirm: Boolean = false,
+        fromVault: Boolean = false
+    ): Boolean {
         val s = uiState.value.settings
         val focusActive = s.focusModeEnabled ||
             s.focusProfile == FocusProfileMode.STUDY ||
             s.focusProfile == FocusProfileMode.WORK ||
             s.focusProfile == FocusProfileMode.SLEEP
-        if (focusActive && app.isDistracting && !bypassFocusConfirm) {
+        if (!fromVault && focusActive && app.isDistracting && !bypassFocusConfirm) {
             _pendingDistractingApp.value = app
-            return
+            return false
         }
         _pendingDistractingApp.value = null
 
-        if (fromSearch && _searchQuery.value.isNotBlank() && s.enableSearchHistory) {
+        if (fromSearch && _searchQuery.value.isNotBlank() && s.enableSearchHistory && !app.isHidden) {
             val q = _searchQuery.value.trim()
             viewModelScope.launch {
                 searchHistoryDao.upsert(SearchHistoryEntity(q, System.currentTimeMillis()))
             }
         }
-        // Wellbeing reminder if user exceeded daily goal (TTL-cached refresh)
-        if (s.showUsageReminders && wellbeingRepository.hasUsageStatsPermission()) {
+        if (!app.isHidden && s.showUsageReminders && wellbeingRepository.hasUsageStatsPermission()) {
             val usage = _todayUsage.value.firstOrNull { it.packageName == app.packageName }
             if (usage != null && usage.isOverGoal) {
                 _effects.tryEmit(
@@ -438,13 +499,20 @@ class LauncherViewModel @Inject constructor(
                 )
             }
         }
-        when (val res = appRepository.launchApp(app)) {
+        return when (val res = appRepository.launchApp(app)) {
             LaunchResult.Success -> {
+                externalAppLaunched = true
+                launchedFromVault = fromVault
                 _selectedAppForMenu.value = null
                 _openFolderId.value = null
+                if (fromVault) {
+                    returnHome()
+                }
+                true
             }
             is LaunchResult.Failure -> {
                 _effects.tryEmit(LauncherEffect.Toast(res.reason))
+                false
             }
         }
     }
@@ -477,7 +545,10 @@ class LauncherViewModel @Inject constructor(
     }
 
     fun openAppInfo(app: AppItem) {
-        appRepository.openAppInfo(app)
+        val ok = appRepository.openAppInfo(app)
+        if (!ok) {
+            _effects.tryEmit(LauncherEffect.Toast("Cannot open Android App Info for ${app.displayLabel}"))
+        }
         dismissAppMenu()
     }
 
@@ -507,20 +578,47 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch { appRepository.setAppDistracting(app.id, distracting) }
     }
 
-    fun dismissRecentApp(app: AppItem) {
-        viewModelScope.launch { appRepository.dismissRecentApp(app.id) }
+    fun dismissRecentApp(app: AppItem, alsoUnpin: Boolean = true) {
+        viewModelScope.launch {
+            appRepository.dismissRecentApp(app.id, alsoUnpin = alsoUnpin)
+        }
     }
 
-    fun clearAllRecents() {
+    fun clearAllRecents(includePinned: Boolean = false) {
+        val hadPinned = uiState.value.pinnedRecentKeys.isNotEmpty()
         viewModelScope.launch {
-            appRepository.clearAllRecentApps()
-            _effects.tryEmit(LauncherEffect.Toast("Cleared recent apps list"))
+            appRepository.clearAllRecentApps(includePinned = includePinned)
+            val msg = if (!includePinned && hadPinned) {
+                "Removed history (pinned apps kept)"
+            } else {
+                "Cleared Flow recent history"
+            }
+            _effects.tryEmit(LauncherEffect.Toast(msg))
         }
     }
 
     fun openSystemRecents() {
-        if (!FlowAccessibilityService.openRecents()) {
-            _effects.tryEmit(LauncherEffect.OpenAccessibilitySettings)
+        when (FlowAccessibilityService.openRecentsResult()) {
+            SystemActionResult.SUCCESS -> Unit
+            SystemActionResult.SERVICE_NOT_CONNECTED -> {
+                if (!accessibilityPromptShownThisSession) {
+                    accessibilityPromptShownThisSession = true
+                    markAwaitingActivityResult(true)
+                    _effects.tryEmit(
+                        LauncherEffect.Toast("Enable Flow Accessibility for System Recents, or use Android's navigation bar.")
+                    )
+                    _effects.tryEmit(LauncherEffect.OpenAccessibilitySettings)
+                } else {
+                    _effects.tryEmit(
+                        LauncherEffect.Toast("Use Android's Recents button or swipe up & hold from bottom edge.")
+                    )
+                }
+            }
+            SystemActionResult.ACTION_REJECTED -> {
+                _effects.tryEmit(
+                    LauncherEffect.Toast("System Recents blocked by device OEM. Use Android's navigation bar or gesture.")
+                )
+            }
         }
     }
 
@@ -581,7 +679,9 @@ class LauncherViewModel @Inject constructor(
     fun executeGesture(action: GestureAction) {
         when (action) {
             GestureAction.NONE -> Unit
-            GestureAction.OPEN_RECENTS -> navigateTo(LauncherDestination.RECENTS)
+            GestureAction.OPEN_RECENTS -> openRecentsPreferred()
+            GestureAction.OPEN_FLOW_RECENTS -> navigateTo(LauncherDestination.RECENTS)
+            GestureAction.OPEN_SYSTEM_RECENTS -> openSystemRecents()
             GestureAction.OPEN_SEARCH -> navigateTo(LauncherDestination.SEARCH)
             GestureAction.OPEN_APP_LIST -> navigateTo(LauncherDestination.APP_LIST)
             GestureAction.OPEN_QUICK_PANEL -> toggleQuickPanel(true)

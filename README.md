@@ -5,10 +5,10 @@
 **Trình khởi chạy Android tối giản · Siêu nhẹ (2.4 MB) · Chuẩn tiếng Việt · Riêng tư tuyệt đối**
 
 [![Android CI](https://github.com/Annguyen011/flow-launcher/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Annguyen011/flow-launcher/actions/workflows/android-ci.yml)
-![Release](https://img.shields.io/badge/release-v1.1.1-60A5FA?style=flat)
+![Release](https://img.shields.io/badge/release-v1.1.2-60A5FA?style=flat)
 ![Signed APK](https://img.shields.io/badge/signed%20APK-2.4%20MB-34D399?style=flat)
 ![Android](https://img.shields.io/badge/Android-8.0%20%E2%80%93%2015%20(API%2026%E2%80%9335)-A78BFA?style=flat)
-![Tests](https://img.shields.io/badge/tests-19%2F19%20PASSED-22C55E?style=flat)
+![Tests](https://img.shields.io/badge/tests-21%2F21%20PASSED-22C55E?style=flat)
 ![Kotlin](https://img.shields.io/badge/Kotlin%20%2B%20Compose-Material%203-F472B6?style=flat)
 
 <br/>
@@ -100,25 +100,25 @@
 
 ---
 
-## 📊 Thông Số Đo Thực Tế (v1.1.1)
+## 📊 Thông Số Đo Thực Tế (v1.1.2)
 
 | Chỉ số | Kết quả đo thực tế | Ghi chú |
 |--------|--------------------|---------|
-| Signed Release APK (R8 + shrinkResources) | **2.4 MB** | `FlowLauncher-v1.1.1-release-signed.apk` (APK Signature v2 + v3) |
-| Signed Release AAB (`bundleRelease`) | **5.2 MB** | `FlowLauncher-v1.1.1-release.aab` |
-| Unit Tests (`./gradlew test`) | **19 / 19 PASSED** | Chạy trên cả Debug & Release |
+| Signed Release APK (R8 + shrinkResources) | **2.4 MB** | `FlowLauncher-v1.1.2-release-signed.apk` (APK Signature v2 + v3) |
+| Signed Release AAB (`bundleRelease`) | **5.2 MB** | `FlowLauncher-v1.1.2-release.aab` |
+| Unit Tests (`./gradlew test`) | **21 / 21 PASSED** | Chạy trên cả Debug & Release |
 | Strict Android Lint (`./gradlew lint`) | **0 lỗi** | `abortOnError = true`, `checkReleaseBuilds = true` |
 | Tìm kiếm 500 ứng dụng tiếng Việt | **< 100 ms** | Chuẩn hóa tiếng Việt 1-pass không cấp phát Regex |
-| RAM thực tế (OPPO CPH2083, Signed Release APK) | **Java Heap 4.2 MB · Total PSS 63 MB** | Khởi chạy 40–58 ms · 0 crash |
+| RAM thực tế (OPPO CPH2083, Signed Release APK) | **Java Heap 4.3 MB · Total PSS 63 MB** | Nâng cấp đè `v1.1.1 → v1.1.2` thành công · 0 crash |
 
 ---
 
 ## ⬇️ Tải Về & Cài Đặt
 
-Tải trực tiếp tại **[GitHub Releases v1.1.1](https://github.com/Annguyen011/flow-launcher/releases/tag/v1.1.1)**:
-- **`FlowLauncher-v1.1.1-release-signed.apk` (2.4 MB)** — Khuyên dùng. Đã ký **APK Signature Scheme v2 + v3** trùng khớp chữ ký `v1.0.0` (`SHA-256: f14d0ad0...599bf6`), cài mới hoặc **cập nhật đè trực tiếp từ `v1.0.0` / `v1.1.0` không mất dữ liệu**.
-- **`FlowLauncher-v1.1.1-release.aab` (5.2 MB)** — Gói Android App Bundle đã ký.
-- **`FlowLauncher-v1.1.1-Intro.mp4`** — Video giới thiệu Full HD 1080p.
+Tải trực tiếp tại **[GitHub Releases v1.1.2](https://github.com/Annguyen011/flow-launcher/releases/tag/v1.1.2)**:
+- **`FlowLauncher-v1.1.2-release-signed.apk` (2.4 MB)** — Khuyên dùng. Đã ký **APK Signature Scheme v2 + v3** trùng khớp chữ ký `v1.0.0` / `v1.1.1` (`SHA-256: f14d0ad0...599bf6`), cài mới hoặc **cập nhật đè trực tiếp không mất dữ liệu**.
+- **`FlowLauncher-v1.1.2-debug.apk` (19 MB)** — Bản Debug cho kiểm thử ADB.
+- **`FlowLauncher-v1.1.2-release.aab` (5.2 MB)** — Gói Android App Bundle đã ký.
 - **`SHA256SUMS.txt`** — Mã kiểm tra toàn vẹn tệp.
 
 ---

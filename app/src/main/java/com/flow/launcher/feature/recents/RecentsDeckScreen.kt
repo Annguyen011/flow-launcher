@@ -79,7 +79,7 @@ fun RecentsDeckScreen(
     onDismissRecent: (AppItem) -> Unit,
     onTogglePinRecent: (AppItem) -> Unit = {},
     onOpenAppInfo: (AppItem) -> Unit,
-    onClearAll: () -> Unit,
+    onClearAll: (includePinned: Boolean) -> Unit,
     onOpenSystemRecents: () -> Unit,
     onOpenSearch: () -> Unit,
     onBack: () -> Unit,
@@ -125,12 +125,12 @@ fun RecentsDeckScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isVi) "Ứng dụng gần đây (${recentApps.size})" else "Recent Apps (${recentApps.size})",
+                        text = if (isVi) "Lịch sử mở gần đây (${recentApps.size})" else "Flow Recent History (${recentApps.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = if (isVi) "Vuốt ngang để gỡ · Chạm để mở lại" else "Swipe sideways to remove · Tap to reopen",
+                        text = if (isVi) "Vuốt ngang để xóa khỏi lịch sử · Dùng Đa nhiệm hệ thống để đóng app" else "Swipe to remove from history · Use System Recents to close tasks",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -197,28 +197,62 @@ fun RecentsDeckScreen(
                 }
             }
 
-            // Bottom icon-first action bar
+            // Bottom action bar: Prominent System Recents (primary) + Clear History (secondary)
+            val hasPinned = state.pinnedRecentKeys.isNotEmpty()
+            var showClearMenu by remember { mutableStateOf(false) }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlowSpacing.lg),
-                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = onClearAll,
-                    enabled = recentApps.isNotEmpty()
-                ) {
-                    Icon(Icons.Outlined.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isVi) "Dọn tất cả" else "Clear All")
-                }
-
-                OutlinedButton(onClick = onOpenSystemRecents) {
+                Button(onClick = onOpenSystemRecents) {
                     Icon(Icons.Outlined.ViewCarousel, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(if (isVi) "Đa nhiệm hệ thống" else "System Recents")
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        if (hasPinned) showClearMenu = true else onClearAll(false)
+                    },
+                    enabled = recentApps.isNotEmpty()
+                ) {
+                    Icon(Icons.Outlined.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isVi) "Xóa toàn bộ lịch sử" else "Clear History")
+                }
+            }
+
+            if (showClearMenu) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showClearMenu = false },
+                    title = { Text(if (isVi) "Xóa lịch sử Flow" else "Clear Flow History") },
+                    text = {
+                        Text(
+                            if (isVi) "Chỉ xóa danh sách lịch sử trong Flow (không đóng ứng dụng đang chạy trong Android). Bạn có muốn xóa cả thẻ đã ghim không?"
+                            else "This only clears Flow's history (does not close Android tasks). Also remove pinned apps?"
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            showClearMenu = false
+                            onClearAll(true)
+                        }) {
+                            Text(if (isVi) "Xóa cả thẻ ghim" else "Clear including pinned")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            showClearMenu = false
+                            onClearAll(false)
+                        }) {
+                            Text(if (isVi) "Giữ thẻ đã ghim" else "Keep pinned")
+                        }
+                    }
+                )
             }
         }
     }
@@ -358,7 +392,7 @@ private fun LayeredRecentCard(
             IconButton(onClick = onAppInfo, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Info,
-                    contentDescription = "App Info",
+                    contentDescription = if (isVi) "Buộc dừng trong cài đặt Android" else "Force Stop in Android Settings",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -366,7 +400,7 @@ private fun LayeredRecentCard(
             IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
-                    contentDescription = "Remove",
+                    contentDescription = if (isVi) "Xóa khỏi lịch sử" else "Remove from history",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )

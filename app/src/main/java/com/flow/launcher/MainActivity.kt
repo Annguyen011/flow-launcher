@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
                                     viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
                                 },
                                 onCycleFocusProfile = viewModel::cycleFocusProfile,
-                                onOpenRecents = { viewModel.navigateTo(LauncherDestination.RECENTS) },
+                                onOpenRecents = viewModel::openRecentsPreferred,
                                 onOpenNotificationCenter = { showNotificationCenter = true },
                                 onDismissNotification = viewModel::dismissNotification
                             )
@@ -304,10 +304,10 @@ class MainActivity : AppCompatActivity() {
                                 state = state,
                                 iconCache = viewModel.iconCache,
                                 onOpenApp = { viewModel.launchApp(it) },
-                                onDismissRecent = viewModel::dismissRecentApp,
+                                onDismissRecent = { app -> viewModel.dismissRecentApp(app, alsoUnpin = true) },
                                 onTogglePinRecent = viewModel::togglePinRecent,
                                 onOpenAppInfo = viewModel::openAppInfo,
-                                onClearAll = viewModel::clearAllRecents,
+                                onClearAll = { includePinned -> viewModel.clearAllRecents(includePinned) },
                                 onOpenSystemRecents = viewModel::openSystemRecents,
                                 onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
                                 onBack = viewModel::returnHome
@@ -318,14 +318,24 @@ class MainActivity : AppCompatActivity() {
                             SettingsScreen(
                                 state = state,
                                 viewModel = viewModel,
-                                onExportBackup = { exportBackupLauncher.launch("flow-launcher-backup.json") },
-                                onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onExportBackup = {
+                                    viewModel.markAwaitingActivityResult(true)
+                                    exportBackupLauncher.launch("flow-launcher-backup.json")
+                                },
+                                onImportBackup = {
+                                    viewModel.markAwaitingActivityResult(true)
+                                    importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                },
                                 onExportThemeFile = { cfg ->
                                     pendingThemeExportConfig = cfg
+                                    viewModel.markAwaitingActivityResult(true)
                                     val safeName = cfg.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "custom" }
                                     exportThemeLauncher.launch("flow-theme-$safeName.json")
                                 },
-                                onImportThemeFile = { importThemeLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onImportThemeFile = {
+                                    viewModel.markAwaitingActivityResult(true)
+                                    importThemeLauncher.launch(arrayOf("application/json", "*/*"))
+                                },
                                 onBack = viewModel::returnHome
                             )
                         }
@@ -512,7 +522,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshEnvironmentState()
+        viewModel.onLauncherResumed()
     }
 
     override fun onStop() {
