@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flow.launcher.core.designsystem.FlowLauncherTheme
 import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.core.preferences.AppViewLayoutOption
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.feature.applist.AlphabetScrubber
 import com.flow.launcher.feature.applist.AppListScreen
@@ -210,6 +211,11 @@ class MainActivity : AppCompatActivity() {
                                 scrollBridge = scrollBridge,
                                 onAppClick = { viewModel.launchApp(it) },
                                 onAppLongClick = viewModel::openAppMenu,
+                                onCycleLayoutMode = {
+                                    val modes = AppViewLayoutOption.entries
+                                    val next = modes[(modes.indexOf(state.settings.appViewLayout) + 1) % modes.size]
+                                    viewModel.updateSettings { it.copy(appViewLayout = next) }
+                                },
                                 onToggleSortOrder = {
                                     val next = if (state.settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
                                         AppSortOrder.FREQUENCY

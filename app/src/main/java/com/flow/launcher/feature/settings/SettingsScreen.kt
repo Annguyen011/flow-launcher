@@ -75,6 +75,7 @@ import com.flow.launcher.core.designsystem.previewSpec
 import com.flow.launcher.core.designsystem.wallpaperResId
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.core.preferences.AppViewLayoutOption
 import com.flow.launcher.core.preferences.ClockStyleOption
 import com.flow.launcher.core.preferences.FontFamilyOption
 import com.flow.launcher.core.preferences.GestureAction
@@ -561,9 +562,19 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SectionLabel("NAVIGATION & SEARCH")
+                        SectionLabel(t("ĐIỀU HƯỚNG & HIỂN THỊ", "NAVIGATION & DISPLAY"))
                         SettingsCardGroup {
-                            ToggleRow("A–Z Scrollbar Slider", s.showAlphabetScrollbar) { v ->
+                            PickerRow(t("Kiểu hiển thị danh sách", "App List Style"), s.appViewLayout.prettyName(isVi)) {
+                                activePicker = PickerSheetState(
+                                    title = t("Kiểu hiển thị danh sách", "App List Style"),
+                                    selectedLabel = s.appViewLayout.prettyName(isVi),
+                                    options = AppViewLayoutOption.entries.map { opt ->
+                                        opt.prettyName(isVi) to { viewModel.updateSettings { it.copy(appViewLayout = opt) } }
+                                    }
+                                )
+                            }
+                            HairlineDivider()
+                            ToggleRow(t("Thanh trượt A–Z", "A–Z Scrollbar Slider"), s.showAlphabetScrollbar) { v ->
                                 viewModel.updateSettings { it.copy(showAlphabetScrollbar = v) }
                             }
                             HairlineDivider()
@@ -1108,6 +1119,13 @@ private fun HandednessOption.prettyName(): String = when (this) {
 private fun AppSortOrder.prettyName(): String = when (this) {
     AppSortOrder.ALPHABETICAL -> "A – Z"
     AppSortOrder.FREQUENCY -> "Most Used"
+}
+
+private fun AppViewLayoutOption.prettyName(isVi: Boolean = false): String = when (this) {
+    AppViewLayoutOption.LIST -> if (isVi) "Danh sách (Nhanh nhất)" else "List (Fastest)"
+    AppViewLayoutOption.FLOWCHART -> if (isVi) "Sơ đồ luồng (Flowchart)" else "Flowchart"
+    AppViewLayoutOption.DIAGRAM -> if (isVi) "Biểu đồ nhánh (Diagram)" else "Diagram / Mindmap"
+    AppViewLayoutOption.GRID -> if (isVi) "Lưới 4 cột (Grid)" else "Compact Grid"
 }
 
 private fun AppLanguageOption.prettyName(isVi: Boolean = false): String = when (this) {

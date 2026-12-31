@@ -54,6 +54,14 @@ enum class AppSortOrder {
 }
 
 @Serializable
+enum class AppViewLayoutOption {
+    LIST,
+    FLOWCHART,
+    DIAGRAM,
+    GRID
+}
+
+@Serializable
 enum class ClockStyleOption {
     DIGITAL_MINIMAL,
     DIGITAL_BOLD,
@@ -128,6 +136,7 @@ data class LauncherSettings(
     val handedness: HandednessOption = HandednessOption.RIGHT,
     val alphabetSensitivity: Float = 1.0f,
     val appSortOrder: AppSortOrder = AppSortOrder.ALPHABETICAL,
+    val appViewLayout: AppViewLayoutOption = AppViewLayoutOption.LIST,
     val showAlphabetScrollbar: Boolean = true,
 
     // Search

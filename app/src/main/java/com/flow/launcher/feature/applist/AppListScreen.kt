@@ -23,9 +23,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material3.Icon
@@ -55,6 +60,7 @@ import com.flow.launcher.R
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.platform.AppIconCache
 import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.core.preferences.AppViewLayoutOption
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.domain.model.AppItem
 import com.flow.launcher.feature.home.LauncherUiState
@@ -92,6 +98,7 @@ fun AppListScreen(
     scrollBridge: AppListScrollBridge? = null,
     onAppClick: (AppItem) -> Unit,
     onAppLongClick: (AppItem) -> Unit,
+    onCycleLayoutMode: () -> Unit = {},
     onToggleSortOrder: () -> Unit,
     onOpenSearch: () -> Unit,
     onBack: () -> Unit,
@@ -134,6 +141,13 @@ fun AppListScreen(
             Triple(result, indexMap, sortedKeys)
         }
     }
+
+    val letterGroups = remember(state.visibleApps) {
+        val grouped = state.visibleApps.groupBy { it.alphabetBucket }
+        grouped.keys.sortedWith(compareBy<Char> { if (it == '#') 0 else 1 }.thenBy { it })
+            .map { ch -> AppLetterGroup(ch, grouped[ch].orEmpty()) }
+    }
+    val visualListState = rememberLazyListState()
 
     val cumulativeTopsPx = remember(rows, headerHeightPx, appRowHeightPx) {
         FloatArray(rows.size + 1).also { arr ->
@@ -206,10 +220,12 @@ fun AppListScreen(
         }
     }
 
-    // Bind live RecyclerView controls into the persistent shared AlphabetScrubber bridge
+    // Bind live scroll controls (Native RecyclerView for LIST, LazyListState for Flowchart/Diagram/Grid)
     DisposableEffect(
         scrollBridge,
+        settings.appViewLayout,
         rows,
+        letterGroups,
         letterToIndex,
         cumulativeTopsPx,
         totalContentHeightPx,
@@ -217,42 +233,67 @@ fun AppListScreen(
         layoutManagerRef
     ) {
         if (scrollBridge != null) {
-            scrollBridge.getScrollProgress = {
-                if (rows.isEmpty()) 0f
-                else {
-                    val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
-                    val firstIdx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
-                    val currentPx = cumulativeTopsPx[firstIdx] + firstVisibleOffsetPx
-                    (currentPx / scrollable).coerceIn(0f, 1f)
-                }
-            }
-            scrollBridge.onFractionScroll = { fraction ->
-                val lm = layoutManagerRef
-                if (lm != null && rows.isNotEmpty()) {
-                    val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(0f)
-                    val targetPx = (fraction * scrollable).coerceIn(0f, scrollable)
-                    var lo = 0
-                    var hi = rows.lastIndex
-                    while (lo < hi) {
-                        val mid = (lo + hi + 1) ushr 1
-                        if (cumulativeTopsPx[mid] <= targetPx) lo = mid else hi = mid - 1
-                    }
-                    val offsetPx = (targetPx - cumulativeTopsPx[lo]).toInt().coerceAtLeast(0)
-                    lm.scrollToPositionWithOffset(lo, -offsetPx)
-                    firstVisibleIndex = lo
-                    firstVisibleOffsetPx = offsetPx
-                    scrollBridge.activeLetter = when (val r = rows[lo]) {
-                        is AppListRow.Header -> r.letter
-                        is AppListRow.Entry -> r.app.alphabetBucket
+            if (settings.appViewLayout == AppViewLayoutOption.LIST) {
+                scrollBridge.getScrollProgress = {
+                    if (rows.isEmpty()) 0f
+                    else {
+                        val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
+                        val firstIdx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
+                        val currentPx = cumulativeTopsPx[firstIdx] + firstVisibleOffsetPx
+                        (currentPx / scrollable).coerceIn(0f, 1f)
                     }
                 }
-            }
-            scrollBridge.onLetterJump = { ch ->
-                val idx = letterToIndex[ch]
-                if (idx != null) {
-                    layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
-                    firstVisibleIndex = idx
-                    firstVisibleOffsetPx = 0
+                scrollBridge.onFractionScroll = { fraction ->
+                    val lm = layoutManagerRef
+                    if (lm != null && rows.isNotEmpty()) {
+                        val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(0f)
+                        val targetPx = (fraction * scrollable).coerceIn(0f, scrollable)
+                        var lo = 0
+                        var hi = rows.lastIndex
+                        while (lo < hi) {
+                            val mid = (lo + hi + 1) ushr 1
+                            if (cumulativeTopsPx[mid] <= targetPx) lo = mid else hi = mid - 1
+                        }
+                        val offsetPx = (targetPx - cumulativeTopsPx[lo]).toInt().coerceAtLeast(0)
+                        lm.scrollToPositionWithOffset(lo, -offsetPx)
+                        firstVisibleIndex = lo
+                        firstVisibleOffsetPx = offsetPx
+                        scrollBridge.activeLetter = when (val r = rows[lo]) {
+                            is AppListRow.Header -> r.letter
+                            is AppListRow.Entry -> r.app.alphabetBucket
+                        }
+                    }
+                }
+                scrollBridge.onLetterJump = { ch ->
+                    val idx = letterToIndex[ch]
+                    if (idx != null) {
+                        layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
+                        firstVisibleIndex = idx
+                        firstVisibleOffsetPx = 0
+                        scrollBridge.activeLetter = ch
+                    }
+                }
+            } else {
+                val totalVisualItems = when (settings.appViewLayout) {
+                    AppViewLayoutOption.FLOWCHART -> letterGroups.sumOf { 1 + it.apps.size }
+                    AppViewLayoutOption.DIAGRAM -> letterGroups.size
+                    AppViewLayoutOption.GRID -> letterGroups.sumOf { 1 + (it.apps.size + 3) / 4 }
+                    AppViewLayoutOption.LIST -> rows.size
+                }.coerceAtLeast(1)
+
+                scrollBridge.getScrollProgress = {
+                    val maxIdx = (totalVisualItems - 1).coerceAtLeast(1)
+                    (visualListState.firstVisibleItemIndex.toFloat() / maxIdx).coerceIn(0f, 1f)
+                }
+                scrollBridge.onFractionScroll = { fraction ->
+                    val target = (fraction * (totalVisualItems - 1)).toInt().coerceIn(0, totalVisualItems - 1)
+                    visualListState.requestScrollToItem(target)
+                    val gIdx = (fraction * letterGroups.size).toInt().coerceIn(0, (letterGroups.size - 1).coerceAtLeast(0))
+                    scrollBridge.activeLetter = letterGroups.getOrNull(gIdx)?.letter
+                }
+                scrollBridge.onLetterJump = { ch ->
+                    val gIdx = letterGroups.indexOfFirst { it.letter == ch }.coerceAtLeast(0)
+                    visualListState.requestScrollToItem(gIdx)
                     scrollBridge.activeLetter = ch
                 }
             }
@@ -296,6 +337,18 @@ fun AppListScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = onCycleLayoutMode, modifier = Modifier.size(FlowSpacing.touchTargetMin)) {
+                    Icon(
+                        imageVector = when (settings.appViewLayout) {
+                            AppViewLayoutOption.LIST -> Icons.AutoMirrored.Outlined.FormatListBulleted
+                            AppViewLayoutOption.FLOWCHART -> Icons.Outlined.AccountTree
+                            AppViewLayoutOption.DIAGRAM -> Icons.Outlined.Hub
+                            AppViewLayoutOption.GRID -> Icons.Outlined.GridView
+                        },
+                        contentDescription = "Switch layout style",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(onClick = onToggleSortOrder, modifier = Modifier.size(FlowSpacing.touchTargetMin)) {
                     Icon(
                         imageVector = if (settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
@@ -322,39 +375,81 @@ fun AppListScreen(
                     .fillMaxWidth()
                     .onSizeChanged { viewportHeightPx = it.height.toFloat().coerceAtLeast(1f) }
             ) {
-                // Native Android RecyclerView for extreme 60fps locked scroll performance
-                AndroidView(
-                    factory = { ctx ->
-                        RecyclerView(ctx).apply {
-                            val lm = LinearLayoutManager(ctx, RecyclerView.VERTICAL, false)
-                            layoutManager = lm
-                            layoutManagerRef = lm
-                            this.adapter = adapter
-                            setHasFixedSize(true)
-                            setItemViewCacheSize(24)
-                            itemAnimator = null
-                            isVerticalScrollBarEnabled = false
-                            clipToPadding = false
-                            setPadding(0, 0, 0, (32 * ctx.resources.displayMetrics.density).toInt())
-                            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                                    val first = lm.findFirstVisibleItemPosition()
-                                    if (first >= 0) {
-                                        firstVisibleIndex = first
-                                        val topView = lm.findViewByPosition(first)
-                                        firstVisibleOffsetPx = -(topView?.top ?: 0)
-                                    }
+                val contentModifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = if (!scrubberOnRight && rows.isNotEmpty()) 36.dp else 0.dp,
+                        end = if (scrubberOnRight && rows.isNotEmpty()) 36.dp else 0.dp
+                    )
+
+                when (settings.appViewLayout) {
+                    AppViewLayoutOption.LIST -> {
+                        // Native Android RecyclerView for extreme 60fps locked scroll performance
+                        AndroidView(
+                            factory = { ctx ->
+                                RecyclerView(ctx).apply {
+                                    val lm = LinearLayoutManager(ctx, RecyclerView.VERTICAL, false)
+                                    layoutManager = lm
+                                    layoutManagerRef = lm
+                                    this.adapter = adapter
+                                    setHasFixedSize(true)
+                                    setItemViewCacheSize(24)
+                                    itemAnimator = null
+                                    isVerticalScrollBarEnabled = false
+                                    clipToPadding = false
+                                    setPadding(0, 0, 0, (32 * ctx.resources.displayMetrics.density).toInt())
+                                    addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                                        override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                                            val first = lm.findFirstVisibleItemPosition()
+                                            if (first >= 0) {
+                                                firstVisibleIndex = first
+                                                val topView = lm.findViewByPosition(first)
+                                                firstVisibleOffsetPx = -(topView?.top ?: 0)
+                                            }
+                                        }
+                                    })
                                 }
-                            })
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            start = if (!scrubberOnRight && rows.isNotEmpty()) 36.dp else 0.dp,
-                            end = if (scrubberOnRight && rows.isNotEmpty()) 36.dp else 0.dp
+                            },
+                            modifier = contentModifier
                         )
-                )
+                    }
+
+                    AppViewLayoutOption.FLOWCHART -> {
+                        FlowchartAppListView(
+                            groups = letterGroups,
+                            listState = visualListState,
+                            settings = settings,
+                            iconCache = iconCache,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            modifier = contentModifier
+                        )
+                    }
+
+                    AppViewLayoutOption.DIAGRAM -> {
+                        DiagramAppListView(
+                            groups = letterGroups,
+                            listState = visualListState,
+                            settings = settings,
+                            iconCache = iconCache,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            modifier = contentModifier
+                        )
+                    }
+
+                    AppViewLayoutOption.GRID -> {
+                        GridAppListView(
+                            groups = letterGroups,
+                            listState = visualListState,
+                            settings = settings,
+                            iconCache = iconCache,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            modifier = contentModifier
+                        )
+                    }
+                }
 
                 // Only render inline scrubber if not controlled by the shared persistent scrubber in MainActivity
                 if (scrollBridge == null && settings.showAlphabetScrollbar && rows.isNotEmpty()) {
