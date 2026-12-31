@@ -78,12 +78,24 @@ fun AppRowItem(
         }
     }
 
-    var iconBitmap by remember(app.id, settings.iconPackPackage, settings.iconShape) {
+    var iconBitmap by remember(
+        app.id,
+        settings.iconPackPackage,
+        settings.iconShape,
+        settings.themePreset,
+        settings.useThemeIcons
+    ) {
         mutableStateOf<ImageBitmap?>(if (showIcon) iconCache.getCached(app.id) else null)
     }
 
     if (showIcon && iconBitmap == null) {
-        LaunchedEffect(app.id, settings.iconPackPackage, settings.iconShape) {
+        LaunchedEffect(
+            app.id,
+            settings.iconPackPackage,
+            settings.iconShape,
+            settings.themePreset,
+            settings.useThemeIcons
+        ) {
             iconBitmap = iconCache.loadIcon(
                 cacheKey = app.id,
                 componentName = app.key.toComponentName(),

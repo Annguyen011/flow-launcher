@@ -259,6 +259,9 @@ fun SettingsScreen(
                         SettingSwitch("Use Theme Wallpaper on Home", s.useThemeWallpaper) { v ->
                             viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
                         }
+                        SettingSwitch("Custom Theme Icons", s.useThemeIcons) { v ->
+                            viewModel.updateSettings { it.copy(useThemeIcons = v) }
+                        }
                         OutlinedButton(
                             onClick = {
                                 runCatching {

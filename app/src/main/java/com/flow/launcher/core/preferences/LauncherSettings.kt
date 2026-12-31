@@ -97,6 +97,7 @@ data class LauncherSettings(
     val showFavoriteLabels: Boolean = true,
     val ultraMinimalMode: Boolean = false,
     val useThemeWallpaper: Boolean = true,
+    val useThemeIcons: Boolean = true,
     val wallpaperScrimAlpha: Float = 0.22f,
 
     // Home Screen

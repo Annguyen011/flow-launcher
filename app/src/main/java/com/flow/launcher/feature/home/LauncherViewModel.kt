@@ -263,6 +263,7 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.settingsFlow.collect { s ->
                 iconCache.setIconShape(s.iconShape)
+                iconCache.setThemeStyle(s.themePreset, s.useThemeIcons)
                 iconCache.setIconPack(s.iconPackPackage)
                 if (s.showWeatherWidget) {
                     builtInWidgetsRepository.refreshWeather(s.weatherCity, s.weatherLat, s.weatherLon)

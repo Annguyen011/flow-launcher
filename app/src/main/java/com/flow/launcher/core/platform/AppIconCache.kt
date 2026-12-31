@@ -8,17 +8,24 @@ import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.UserHandle
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.IconShapeOption
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -60,11 +67,25 @@ class AppIconCache @Inject constructor(
     @Volatile
     private var activeIconShape: IconShapeOption = IconShapeOption.SQUIRCLE
 
+    @Volatile
+    private var activeThemePreset: FlowThemePreset = FlowThemePreset.LUCIAN_LAB
+
+    @Volatile
+    private var useThemeIcons: Boolean = true
+
     fun getCached(key: String): ImageBitmap? = cache.get(key)
 
     fun setIconShape(shape: IconShapeOption) {
         if (activeIconShape != shape) {
             activeIconShape = shape
+            cache.evictAll()
+        }
+    }
+
+    fun setThemeStyle(preset: FlowThemePreset, enabled: Boolean) {
+        if (activeThemePreset != preset || useThemeIcons != enabled) {
+            activeThemePreset = preset
+            useThemeIcons = enabled
             cache.evictAll()
         }
     }
@@ -191,7 +212,77 @@ class AppIconCache @Inject constructor(
         return map
     }
 
+    private data class ThemeIconPalette(
+        val bgColor: Int,
+        val borderColor: Int,
+        val glyphTint: Int,
+        val isLightBg: Boolean
+    )
+
+    private fun paletteFor(preset: FlowThemePreset): ThemeIconPalette = when (preset) {
+        FlowThemePreset.LUCIAN_LAB -> ThemeIconPalette(
+            bgColor = Color.parseColor("#E6141821"),
+            borderColor = Color.parseColor("#5590CAF9"),
+            glyphTint = Color.parseColor("#F1F5F9"),
+            isLightBg = false
+        )
+        FlowThemePreset.PURE_BLACK -> ThemeIconPalette(
+            bgColor = Color.parseColor("#F008090C"),
+            borderColor = Color.parseColor("#6664B5F6"),
+            glyphTint = Color.parseColor("#E0F2FE"),
+            isLightBg = false
+        )
+        FlowThemePreset.NORDIC -> ThemeIconPalette(
+            bgColor = Color.parseColor("#E61C2432"),
+            borderColor = Color.parseColor("#5988C0D0"),
+            glyphTint = Color.parseColor("#DCEFF5"),
+            isLightBg = false
+        )
+        FlowThemePreset.TOKYO_NIGHT -> ThemeIconPalette(
+            bgColor = Color.parseColor("#E6181B30"),
+            borderColor = Color.parseColor("#6B9D7CD8"),
+            glyphTint = Color.parseColor("#E9DDFF"),
+            isLightBg = false
+        )
+        FlowThemePreset.SNOW_WHITE, FlowThemePreset.PAPER_SEPIA -> ThemeIconPalette(
+            bgColor = Color.parseColor("#F2FFFFFF"),
+            borderColor = Color.parseColor("#330F172A"),
+            glyphTint = Color.parseColor("#1E293B"),
+            isLightBg = true
+        )
+        else -> ThemeIconPalette(
+            bgColor = Color.parseColor("#E6141821"),
+            borderColor = Color.parseColor("#5590CAF9"),
+            glyphTint = Color.parseColor("#F1F5F9"),
+            isLightBg = false
+        )
+    }
+
+    private fun buildShapePath(rect: RectF, sizePx: Int): Path {
+        val path = Path()
+        when (activeIconShape) {
+            IconShapeOption.CIRCLE -> path.addOval(rect, Path.Direction.CW)
+            IconShapeOption.SQUIRCLE -> {
+                val r = sizePx * 0.28f
+                path.addRoundRect(rect, r, r, Path.Direction.CW)
+            }
+            IconShapeOption.ROUNDED_SQUARE -> {
+                val r = sizePx * 0.18f
+                path.addRoundRect(rect, r, r, Path.Direction.CW)
+            }
+            IconShapeOption.SYSTEM -> {
+                val r = sizePx * 0.24f
+                path.addRoundRect(rect, r, r, Path.Direction.CW)
+            }
+        }
+        return path
+    }
+
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+        if (useThemeIcons && activeIconPackPackage.isBlank()) {
+            return renderThemedCustomIcon(drawable, sizePx)
+        }
+
         val raw = if (drawable is BitmapDrawable && drawable.bitmap != null) {
             val src = drawable.bitmap
             if (src.width == sizePx && src.height == sizePx) src
@@ -211,22 +302,104 @@ class AppIconCache @Inject constructor(
         val canvas = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
-        val path = Path()
-        when (activeIconShape) {
-            IconShapeOption.CIRCLE -> path.addOval(rect, Path.Direction.CW)
-            IconShapeOption.SQUIRCLE -> {
-                val r = sizePx * 0.28f
-                path.addRoundRect(rect, r, r, Path.Direction.CW)
-            }
-            IconShapeOption.ROUNDED_SQUARE -> {
-                val r = sizePx * 0.18f
-                path.addRoundRect(rect, r, r, Path.Direction.CW)
-            }
-            IconShapeOption.SYSTEM -> path.addRect(rect, Path.Direction.CW)
-        }
-        canvas.drawPath(path, paint)
+        canvas.drawPath(buildShapePath(rect, sizePx), paint)
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.drawBitmap(raw, 0f, 0f, paint)
+        return out
+    }
+
+    /**
+     * Renders a unified, crisp custom-themed icon matching the active theme palette
+     * (themed surface + subtle hairline border + monochrome/tinted app glyph).
+     * Runs once on IO thread so LazyColumn scrolling stays 60fps with zero GPU overhead.
+     */
+    private fun renderThemedCustomIcon(drawable: Drawable, sizePx: Int): Bitmap {
+        val palette = paletteFor(activeThemePreset)
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val rect = RectF(1f, 1f, sizePx - 1f, sizePx - 1f)
+        val shapePath = buildShapePath(rect, sizePx)
+
+        // 1. Draw themed custom icon background
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.bgColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawPath(shapePath, bgPaint)
+
+        // 2. Extract best foreground glyph layer (Android 13+ monochrome > Adaptive foreground > legacy)
+        val save = canvas.save()
+        canvas.clipPath(shapePath)
+
+        val monoDrawable: Drawable? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            drawable is AdaptiveIconDrawable
+        ) {
+            drawable.monochrome
+        } else null
+
+        if (monoDrawable != null) {
+            val glyphBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val gc = Canvas(glyphBmp)
+            val pad = (sizePx * 0.10f).toInt()
+            monoDrawable.setBounds(pad, pad, sizePx - pad, sizePx - pad)
+            monoDrawable.draw(gc)
+
+            val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = PorterDuffColorFilter(palette.glyphTint, PorterDuff.Mode.SRC_IN)
+            }
+            canvas.drawBitmap(glyphBmp, 0f, 0f, tintPaint)
+        } else {
+            val fgDrawable: Drawable = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
+                drawable.foreground
+            } else {
+                drawable
+            }
+            val fgBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val fc = Canvas(fgBmp)
+            val inset = if (drawable is AdaptiveIconDrawable) (sizePx * 0.04f).toInt() else (sizePx * 0.18f).toInt()
+            fgDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+            fgDrawable.draw(fc)
+
+            // Elegant duotone-monochrome filter preserving icon clarity and contrast
+            val r = Color.red(palette.glyphTint) / 255f
+            val g = Color.green(palette.glyphTint) / 255f
+            val b = Color.blue(palette.glyphTint) / 255f
+            val cm = ColorMatrix().apply { setSaturation(0.18f) }
+            val tintMatrix = if (palette.isLightBg) {
+                ColorMatrix(
+                    floatArrayOf(
+                        r * 0.75f, 0f, 0f, 0f, 15f,
+                        0f, g * 0.75f, 0f, 0f, 15f,
+                        0f, 0f, b * 0.75f, 0f, 20f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            } else {
+                ColorMatrix(
+                    floatArrayOf(
+                        r * 0.92f, 0f, 0f, 0f, 38f,
+                        0f, g * 0.92f, 0f, 0f, 40f,
+                        0f, 0f, b * 0.95f, 0f, 46f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            }
+            cm.postConcat(tintMatrix)
+            val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(cm)
+            }
+            canvas.drawBitmap(fgBmp, 0f, 0f, glyphPaint)
+        }
+        canvas.restoreToCount(save)
+
+        // 3. Draw crisp Lucian.lab hairline border
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.borderColor
+            style = Paint.Style.STROKE
+            strokeWidth = (sizePx * 0.028f).coerceAtLeast(1.5f)
+        }
+        canvas.drawPath(shapePath, borderPaint)
+
         return out
     }
 }
