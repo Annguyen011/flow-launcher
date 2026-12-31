@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.1] - 2026-12-31
+
+### Added
+- **65+ Bundled Lawnicons (Apache 2.0)**: Hand-crafted monochrome vector icons mapped across 241+ popular Android, Vietnamese (`Zalo`, `Momo`, `Shopee`, `Grab`), and OEM packages, plus signature per-theme icon artistry.
+- **Stealth Hidden Apps Vault (Két Ứng Dụng Ẩn)**: Secret 7-tap entry on the Settings version footer, salted SHA-256 PIN (4–6 digits, excluded from backups), auto-lock on `ON_PAUSE`/Home, zero-trace launching, auto-silenced notifications (with Notification Access), and 1-tap official Android Permissions/Force Stop shortcut.
+- **Left Quick Recents Rail & Layered Stacked Recents Deck**: 1-tap vertical glass rail on the opposite edge of A–Z scrubber opening GPU-accelerated layered cards with sideways swipe-to-dismiss.
+- **Live Now Playing Media Card**: Real 96×96 album artwork thumbnail, animated 3-bar equalizer, progress bar, instant `MediaSessionManager.OnActiveSessionsChangedListener`, and tap-to-open media app.
+- **Icon-First Minimalist Home & Subtle Copyright Signature**: Pure-icon bottom glass dock, icon-only Smart Home strip & Focus Mode pill, optional `© Annguyen011 · Flow` signature on Home (toggleable in Settings), and clickable GitHub attribution in Settings.
+- **OPPO & itel P55s (90Hz) OEM Optimizer**: `OemCompatibilityHelper` with 90Hz/120Hz display mode selection, notch/punch-hole cutout support, `RGB_565` downsampled wallpaper cache, and 1-tap OEM battery stability guide.
+
+### Fixed & Optimized
+- **Zero-Recomposition App List Scrolling & Wake-from-Idle Stutter**: Eliminated Compose state writes during `RecyclerView` scroll, kept icon cache warm across `UI_HIDDEN`/`BACKGROUND`, moved `onResume` IPC to `Dispatchers.IO`, and added selective per-package icon eviction.
+- **8 Deep Audit Fixes**: Resumed-only `Dispatchers.IO` telemetry strip, dynamic time-bucket Smart Home habits, Android 14/15 `RECEIVER_NOT_EXPORTED`, `HorizontalPager` widget keys & missing-provider fallback, `showClockSeconds`, accurate light/dark status bar contrast for Custom Themes & Focus Profiles, and Vietnamese Onboarding localization.
+- **Release Signing & Lean Packaging (2.4 MB Signed APK)**: Removed unused `navigation-compose`, stripped unused locale packs (`vi`/`en` only) & debug metadata, enabled APK Signature Scheme v2 + v3 matching `v1.0.0` SHA-256 for seamless in-place updates, and automated signed builds in GitHub Actions.
+
+---
+
 ## [1.1.0] - 2026-12-31
 
 > **Important Upgrade Notice (Signing Migration from v1.0.0)**  
