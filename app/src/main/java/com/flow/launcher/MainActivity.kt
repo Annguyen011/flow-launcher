@@ -166,9 +166,14 @@ class MainActivity : AppCompatActivity() {
             var appListInitialLetter by remember { mutableStateOf<Char?>(null) }
             var showNotificationCenter by remember { mutableStateOf(false) }
 
-            // Auto-sync system status bar & navigation bar icon colors with active theme
-            val isLightTheme = state.settings.themePreset == FlowThemePreset.SNOW_WHITE ||
-                state.settings.themePreset == FlowThemePreset.PAPER_SEPIA
+            // Auto-sync system status bar & navigation bar icon colors with effective theme (incl. Focus Profile & Custom Theme!)
+            val effectiveSettings = state.settings.effectiveForActiveProfile()
+            val isLightTheme = if (effectiveSettings.useCustomTheme) {
+                effectiveSettings.customTheme.isLight
+            } else {
+                effectiveSettings.themePreset == FlowThemePreset.SNOW_WHITE ||
+                    effectiveSettings.themePreset == FlowThemePreset.PAPER_SEPIA
+            }
             LaunchedEffect(isLightTheme) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = isLightTheme

@@ -75,7 +75,13 @@ import com.flow.launcher.domain.model.BatteryStatus
 import com.flow.launcher.domain.model.CalendarEventItem
 import com.flow.launcher.domain.model.MediaPlaybackState
 import com.flow.launcher.domain.model.WeatherData
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -114,15 +120,33 @@ fun FlowClockHeader(
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
-        context.registerReceiver(receiver, filter)
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose {
             runCatching { context.unregisterReceiver(receiver) }
         }
     }
 
+    // Optional seconds ticker ONLY when showClockSeconds=true AND Activity is actively RESUMED
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(settings.showClockSeconds, lifecycleOwner) {
+        if (settings.showClockSeconds) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    nowMillis = System.currentTimeMillis()
+                    delay(1_000L)
+                }
+            }
+        }
+    }
+
     val locale = Locale.getDefault()
     val isVi = locale.language.equals("vi", ignoreCase = true)
-    val timePattern = if (settings.use24HourClock) "HH:mm" else "hh:mm a"
+    val timePattern = when {
+        settings.use24HourClock && settings.showClockSeconds -> "HH:mm:ss"
+        settings.use24HourClock -> "HH:mm"
+        settings.showClockSeconds -> "hh:mm:ss a"
+        else -> "hh:mm a"
+    }
     val timeText = remember(nowMillis, timePattern) {
         SimpleDateFormat(timePattern, locale).format(Date(nowMillis))
     }
@@ -428,13 +452,17 @@ private fun SystemTelemetryStrip(
 ) {
     val context = LocalContext.current
     val flowColors = LocalFlowColors.current
-    var telemetry by remember { mutableStateOf(readDeviceTelemetry(context, isVi)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var telemetry by remember { mutableStateOf(DeviceTelemetry("", "", "", "")) }
+    var manualRefreshTick by remember { mutableLongStateOf(0L) }
 
-    // Light 5s refresh ONLY while HomeScreen is composed (zero background battery drain)
-    LaunchedEffect(isVi) {
-        while (true) {
-            telemetry = readDeviceTelemetry(context, isVi)
-            delay(5_000L)
+    // Runs ONLY on Dispatchers.IO and ONLY while RESUMED (0% CPU/battery when screen is off or backgrounded)
+    LaunchedEffect(isVi, lifecycleOwner, manualRefreshTick) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                telemetry = withContext(Dispatchers.IO) { readDeviceTelemetry(context, isVi) }
+                delay(15_000L)
+            }
         }
     }
 
@@ -453,7 +481,7 @@ private fun SystemTelemetryStrip(
             .clip(pillShape)
             .background(flowColors.panelSurface.copy(alpha = 0.44f))
             .border(0.6.dp, Color.White.copy(alpha = 0.14f), pillShape)
-            .clickable { telemetry = readDeviceTelemetry(context, isVi) }
+            .clickable { manualRefreshTick++ }
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -490,6 +518,7 @@ fun AppWidgetStackView(
     ) {
         HorizontalPager(
             state = pagerState,
+            key = { idx -> slots.getOrNull(idx)?.appWidgetId ?: idx },
             modifier = Modifier.fillMaxWidth()
         ) { page ->
             val slot = slots[page]
@@ -500,20 +529,44 @@ fun AppWidgetStackView(
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
             ) {
-                AndroidView(
-                    factory = { ctx ->
-                        widgetHostManager.createHostView(ctx, slot.appWidgetId)
-                            ?: android.widget.FrameLayout(ctx)
-                    },
-                    update = { view ->
-                        if (view is android.appwidget.AppWidgetHostView) {
-                            widgetHostManager.updateWidgetSize(view, 320, slot.heightDp)
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(slot.heightDp.dp)
-                )
+                var widgetLoadFailed by remember(slot.appWidgetId) { mutableStateOf(false) }
+                if (widgetLoadFailed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(slot.heightDp.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Widget unavailable · Tap × to remove",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LocalFlowColors.current.wallpaperTextSecondary
+                        )
+                    }
+                } else {
+                    AndroidView(
+                        factory = { ctx ->
+                            val hostView = widgetHostManager.createHostView(ctx, slot.appWidgetId)
+                            if (hostView == null) {
+                                widgetLoadFailed = true
+                                android.widget.FrameLayout(ctx)
+                            } else {
+                                hostView.tag = slot.heightDp
+                                widgetHostManager.updateWidgetSize(hostView, 320, slot.heightDp)
+                                hostView
+                            }
+                        },
+                        update = { view ->
+                            if (view is android.appwidget.AppWidgetHostView && view.tag != slot.heightDp) {
+                                view.tag = slot.heightDp
+                                widgetHostManager.updateWidgetSize(view, 320, slot.heightDp)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(slot.heightDp.dp)
+                    )
+                }
                 IconButton(
                     onClick = { onRemoveWidget(slot.appWidgetId) },
                     modifier = Modifier

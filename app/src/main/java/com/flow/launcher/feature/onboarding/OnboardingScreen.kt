@@ -66,6 +66,7 @@ fun OnboardingScreen(
 ) {
     var step by remember { mutableIntStateOf(0) }
     val totalSteps = 7
+    val isVi = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "vi"
 
     Column(
         modifier = modifier
@@ -102,7 +103,7 @@ fun OnboardingScreen(
                     Spacer(modifier = Modifier.height(FlowSpacing.md))
                     AppLanguageOption.entries.forEach { lang ->
                         val label = when (lang) {
-                            AppLanguageOption.SYSTEM -> "System Default"
+                            AppLanguageOption.SYSTEM -> if (isVi) "Theo hệ thống" else "System Default"
                             AppLanguageOption.VIETNAMESE -> "Tiếng Việt"
                             AppLanguageOption.ENGLISH -> "English"
                         }
@@ -158,10 +159,15 @@ fun OnboardingScreen(
                     Text(stringResource(R.string.onboarding_handedness), style = MaterialTheme.typography.headlineMedium)
                     Spacer(modifier = Modifier.height(FlowSpacing.lg))
                     HandednessOption.entries.forEach { opt ->
+                        val label = if (opt == HandednessOption.RIGHT) {
+                            if (isVi) "Thuận tay phải (Thanh chữ A–Z bên phải)" else "Right-handed (Alphabet on Right)"
+                        } else {
+                            if (isVi) "Thuận tay trái (Thanh chữ A–Z bên trái)" else "Left-handed (Alphabet on Left)"
+                        }
                         FilterChip(
                             selected = state.settings.handedness == opt,
                             onClick = { onSelectHandedness(opt) },
-                            label = { Text(if (opt == HandednessOption.RIGHT) "Right-handed (Alphabet on Right)" else "Left-handed (Alphabet on Left)") },
+                            label = { Text(label) },
                             modifier = Modifier.padding(vertical = 6.dp)
                         )
                     }
@@ -170,11 +176,18 @@ fun OnboardingScreen(
                 4 -> {
                     Text(stringResource(R.string.onboarding_gestures), style = MaterialTheme.typography.headlineMedium)
                     Spacer(modifier = Modifier.height(FlowSpacing.lg))
-                    val guides = listOf(
-                        "Drag edge A-Z" to "Jump straight to any app",
-                        "Swipe Up" to "Instant Search (Vietnamese & acronyms)",
+                    val guides = if (isVi) listOf(
+                        "Kéo thanh chữ A–Z" to "Nhảy tức thì tới mọi ứng dụng",
+                        "Chạm thanh bên trái" to "Mở thẻ ứng dụng đang chạy dạng xếp lớp",
+                        "Vuốt lên" to "Mở nhanh danh sách ứng dụng gần đây",
+                        "Vuốt xuống" to "Kéo bảng thông báo hệ thống",
+                        "Chạm đúp" to "Khóa màn hình (tùy chọn Trợ năng)",
+                        "Nhấn giữ ứng dụng" to "Yêu thích, Lối tắt, Thư mục, Ẩn app"
+                    ) else listOf(
+                        "Drag edge A–Z" to "Jump straight to any app",
+                        "Tap left Recents rail" to "Open layered recent apps deck",
+                        "Swipe Up" to "Open Recent Apps Deck",
                         "Swipe Down" to "Expand Notifications",
-                        "Swipe Left" to "Quick Access Panel & Widgets",
                         "Double Tap" to "Lock Screen (optional Accessibility)",
                         "Long Press App" to "Favorites, Shortcuts, Folders, Hide"
                     )
@@ -192,6 +205,8 @@ fun OnboardingScreen(
                     Text(
                         text = if (state.isDefaultLauncher) {
                             stringResource(R.string.default_launcher_active)
+                        } else if (isVi) {
+                            "Chọn Flow Launcher làm ứng dụng Màn hình chính để bấm nút Home luôn quay về đây mượt mà."
                         } else {
                             "Choose Flow Launcher as your Home app so pressing Home returns here seamlessly."
                         },

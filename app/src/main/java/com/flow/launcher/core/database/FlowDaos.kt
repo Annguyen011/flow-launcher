@@ -167,6 +167,9 @@ interface UsageGoalDao {
 
 @Dao
 interface AppTimeHabitDao {
+    @Query("SELECT * FROM app_time_habits")
+    fun observeAll(): Flow<List<AppTimeHabitEntity>>
+
     @Query("SELECT * FROM app_time_habits WHERE timeBucket = :bucket ORDER BY launchCount DESC LIMIT 6")
     fun observeTopForBucket(bucket: Int): Flow<List<AppTimeHabitEntity>>
 

@@ -115,7 +115,14 @@ class BuiltInWidgetsRepository @Inject constructor(
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
-        runCatching { context.registerReceiver(batteryReceiver, filter) }
+        runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                batteryReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
     }
 
     private fun readCurrentBattery(intent: Intent? = null): BatteryStatus {

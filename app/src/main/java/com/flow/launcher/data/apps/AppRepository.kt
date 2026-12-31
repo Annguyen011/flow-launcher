@@ -123,11 +123,17 @@ class AppRepository @Inject constructor(
         .map { list -> list.map { it.appKey }.toSet() }
 
     fun observeSmartHabitKeysForNow(): Flow<List<String>> =
-        habitDao.observeTopForBucket(currentTimeBucket()).map { list -> list.map { it.appKey } }
+        habitDao.observeAll().map { all ->
+            val bucket = currentTimeBucket()
+            all.filter { it.timeBucket == bucket }
+                .sortedByDescending { it.launchCount }
+                .take(8)
+                .map { it.appKey }
+        }
 
     private val launcherCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) {
-            iconCache.clear()
+            iconCache.evictPackage(packageName)
             refreshInstalledApps()
         }
 
@@ -136,7 +142,7 @@ class AppRepository @Inject constructor(
         }
 
         override fun onPackageChanged(packageName: String?, user: UserHandle?) {
-            iconCache.clear()
+            iconCache.evictPackage(packageName)
             refreshInstalledApps()
         }
 

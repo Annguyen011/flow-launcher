@@ -121,6 +121,20 @@ class AppIconCache @Inject constructor(
         composeCache.evictAll()
     }
 
+    /**
+     * Evicts only cached icons belonging to [packageName] when a single app updates or uninstalls,
+     * keeping all other 200+ app icons warm in RAM to prevent scroll stutter.
+     */
+    fun evictPackage(packageName: String?) {
+        if (packageName.isNullOrBlank()) return
+        val prefix = "$packageName/"
+        val keys = bitmapCache.snapshot().keys.filter { it.startsWith(prefix) }
+        for (k in keys) {
+            bitmapCache.remove(k)
+            composeCache.remove(k)
+        }
+    }
+
     suspend fun setIconPack(packageName: String) = withContext(Dispatchers.IO) {
         if (activeIconPackPackage == packageName) return@withContext
         activeIconPackPackage = packageName
