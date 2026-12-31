@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] - 2027-01-01
+
+### Security & Official Release Signing
+- **Official Release Signing Key (`Annguyen011`)**: Transitioned from the temporary `Android Debug` certificate to a dedicated 4096-bit RSA production Release Keystore (`CN=Annguyen011, OU=Flow Launcher, O=Copyright Annguyen011, L=Ho Chi Minh City, ST=Vietnam, C=VN`), verified with APK Signature Scheme v2/v3 and Play-ready AAB signing.
+- **Upgrade Notice (from `v1.0.0` – `v1.1.3`)**: Because Android enforces matching signing certificates for in-place updates, users upgrading from `v1.0.0`–`v1.1.3` should **Export JSON Backup** in *Settings → Backup & Restore*, uninstall the previous debug-signed build, install `v1.2.0`, and **Import JSON** to restore all settings. All future updates (`v1.2.0+`) will upgrade in-place seamlessly.
+
+---
+
 ## [1.1.3] - 2027-01-01
 
 ### Added & Improved
