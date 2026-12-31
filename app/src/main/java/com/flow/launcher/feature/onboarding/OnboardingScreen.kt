@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import com.flow.launcher.core.designsystem.previewSpec
+import com.flow.launcher.core.designsystem.CURATED_THEMES
+import com.flow.launcher.core.designsystem.ThemePreviewCard
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -115,41 +117,17 @@ fun OnboardingScreen(
 
                 1 -> {
                     Text(stringResource(R.string.onboarding_theme), style = MaterialTheme.typography.headlineMedium)
-                    Spacer(modifier = Modifier.height(FlowSpacing.md))
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(FlowSpacing.sm)
+                    Spacer(modifier = Modifier.height(FlowSpacing.lg))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)
                     ) {
-                        items(FlowThemePreset.entries) { preset ->
-                            val spec = preset.previewSpec()
-                            val selected = state.settings.themePreset == preset
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(spec.bg)
-                                    .border(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) spec.accent else spec.surface,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable { onSelectTheme(preset) }
-                                    .padding(FlowSpacing.md),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(spec.accent)
-                                )
-                                Spacer(modifier = Modifier.width(FlowSpacing.md))
-                                Text(
-                                    text = spec.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = spec.text
-                                )
-                            }
+                        items(CURATED_THEMES, key = { it.name }) { preset ->
+                            ThemePreviewCard(
+                                preset = preset,
+                                iconShape = state.settings.iconShape,
+                                selected = state.settings.themePreset == preset,
+                                onClick = { onSelectTheme(preset) }
+                            )
                         }
                     }
                 }
