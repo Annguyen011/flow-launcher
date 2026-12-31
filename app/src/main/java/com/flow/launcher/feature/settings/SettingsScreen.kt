@@ -449,7 +449,34 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionLabel("BUILT-IN WIDGETS")
+                        SectionLabel(t("THÔNG SỐ HỆ THỐNG (HUD)", "SYSTEM MONITOR HUD"))
+                        SettingsCardGroup {
+                            ToggleRow(t("Hiển thị thanh thông số", "Show System Stats Bar"), s.showSystemStatsBar) { v ->
+                                viewModel.updateSettings { it.copy(showSystemStatsBar = v) }
+                            }
+                            if (s.showSystemStatsBar) {
+                                HairlineDivider()
+                                ToggleRow(t("Bộ nhớ RAM", "RAM Usage"), s.showRamStat) { v ->
+                                    viewModel.updateSettings { it.copy(showRamStat = v) }
+                                }
+                                HairlineDivider()
+                                ToggleRow(t("Bộ nhớ trong (ROM)", "Storage Space"), s.showStorageStat) { v ->
+                                    viewModel.updateSettings { it.copy(showStorageStat = v) }
+                                }
+                                HairlineDivider()
+                                ToggleRow(t("Nhiệt độ pin", "Battery Temperature"), s.showBatteryTempStat) { v ->
+                                    viewModel.updateSettings { it.copy(showBatteryTempStat = v) }
+                                }
+                                HairlineDivider()
+                                ToggleRow(t("Trạng thái mạng (Wi-Fi / 4G)", "Network Status"), s.showNetworkStat) { v ->
+                                    viewModel.updateSettings { it.copy(showNetworkStat = v) }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionLabel(t("TIỆN ÍCH TÍCH HỢP", "BUILT-IN WIDGETS"))
                         SettingsCardGroup {
                             ToggleRow("Battery Status", s.showBatteryWidget) { v -> viewModel.updateSettings { it.copy(showBatteryWidget = v) } }
                             HairlineDivider()

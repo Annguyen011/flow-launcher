@@ -1,9 +1,15 @@
 package com.flow.launcher.feature.widgets
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.StatFs
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,8 +44,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +75,7 @@ import com.flow.launcher.domain.model.BatteryStatus
 import com.flow.launcher.domain.model.CalendarEventItem
 import com.flow.launcher.domain.model.MediaPlaybackState
 import com.flow.launcher.domain.model.WeatherData
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -222,6 +231,19 @@ fun FlowClockHeader(
             }
         }
 
+        // Lucian.lab Hardware Telemetry Pill (RAM, Storage, Battery Temp, Network)
+        if (!settings.ultraMinimalMode && settings.showSystemStatsBar &&
+            (settings.showRamStat || settings.showStorageStat || settings.showBatteryTempStat || settings.showNetworkStat)
+        ) {
+            SystemTelemetryStrip(
+                showRam = settings.showRamStat,
+                showStorage = settings.showStorageStat,
+                showTemp = settings.showBatteryTempStat,
+                showNetwork = settings.showNetworkStat,
+                isVi = isVi
+            )
+        }
+
         // Calendar widget
         if (!settings.ultraMinimalMode && settings.showCalendarWidget && calendarEvents.isNotEmpty()) {
             Spacer(modifier = Modifier.height(FlowSpacing.xs))
@@ -343,6 +365,108 @@ private fun AnalogClockCanvas(
         )
 
         drawCircle(color = primary, radius = 5f, center = center)
+    }
+}
+
+private data class DeviceTelemetry(
+    val ramText: String = "",
+    val storageText: String = "",
+    val tempText: String = "",
+    val netText: String = ""
+)
+
+private fun readDeviceTelemetry(context: Context, isVi: Boolean): DeviceTelemetry {
+    // 1. RAM (ActivityManager)
+    val ramText = runCatching {
+        val am = context.getSystemService(ActivityManager::class.java)
+        val mi = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(mi)
+        val totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
+        val usedGb = (mi.totalMem - mi.availMem).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
+        String.format(Locale.US, "RAM %.1f/%.1fG", usedGb, totalGb)
+    }.getOrDefault("")
+
+    // 2. Internal Storage (StatFs)
+    val storageText = runCatching {
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
+        val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
+        if (isVi) String.format(Locale.US, "TRỐNG %.1f/%.0fG", freeGb, totalGb)
+        else String.format(Locale.US, "FREE %.1f/%.0fG", freeGb, totalGb)
+    }.getOrDefault("")
+
+    // 3. Battery Temperature
+    val tempText = runCatching {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        if (tenths > 0) String.format(Locale.US, "%.0f°C", tenths / 10.0) else ""
+    }.getOrDefault("")
+
+    // 4. Network State
+    val netText = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        when {
+            caps == null -> if (isVi) "Ngoại tuyến" else "Offline"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "4G/5G"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "LAN"
+            else -> if (isVi) "Mạng" else "Online"
+        }
+    }.getOrDefault("")
+
+    return DeviceTelemetry(ramText, storageText, tempText, netText)
+}
+
+@Composable
+private fun SystemTelemetryStrip(
+    showRam: Boolean,
+    showStorage: Boolean,
+    showTemp: Boolean,
+    showNetwork: Boolean,
+    isVi: Boolean
+) {
+    val context = LocalContext.current
+    val flowColors = LocalFlowColors.current
+    var telemetry by remember { mutableStateOf(readDeviceTelemetry(context, isVi)) }
+
+    // Light 5s refresh ONLY while HomeScreen is composed (zero background battery drain)
+    LaunchedEffect(isVi) {
+        while (true) {
+            telemetry = readDeviceTelemetry(context, isVi)
+            delay(5_000L)
+        }
+    }
+
+    val parts = buildList {
+        if (showRam && telemetry.ramText.isNotEmpty()) add(telemetry.ramText)
+        if (showStorage && telemetry.storageText.isNotEmpty()) add(telemetry.storageText)
+        if (showTemp && telemetry.tempText.isNotEmpty()) add(telemetry.tempText)
+        if (showNetwork && telemetry.netText.isNotEmpty()) add(telemetry.netText)
+    }
+    if (parts.isEmpty()) return
+
+    val pillShape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(pillShape)
+            .background(flowColors.panelSurface.copy(alpha = 0.44f))
+            .border(0.6.dp, Color.White.copy(alpha = 0.14f), pillShape)
+            .clickable { telemetry = readDeviceTelemetry(context, isVi) }
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = parts.joinToString("  ·  "),
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = 0.5.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = flowColors.wallpaperTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
