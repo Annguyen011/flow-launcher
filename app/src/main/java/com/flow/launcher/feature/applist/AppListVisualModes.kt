@@ -438,11 +438,12 @@ private fun CachedAppIcon(
     iconCache: AppIconCache,
     sizeDp: Int
 ) {
-    var bmp by remember(app.id, settings.themePreset, settings.useThemeIcons, settings.iconShape, settings.iconPackPackage) {
+    val effectivePreset = settings.effectiveForActiveProfile().themePreset
+    var bmp by remember(app.id, effectivePreset, settings.useThemeIcons, settings.smartIconStyle, settings.iconShape, settings.iconPackPackage) {
         mutableStateOf<ImageBitmap?>(iconCache.getCached(app.id))
     }
     if (bmp == null) {
-        LaunchedEffect(app.id, settings.themePreset, settings.useThemeIcons, settings.iconShape, settings.iconPackPackage) {
+        LaunchedEffect(app.id, effectivePreset, settings.useThemeIcons, settings.smartIconStyle, settings.iconShape, settings.iconPackPackage) {
             bmp = iconCache.loadIcon(
                 cacheKey = app.id,
                 componentName = app.key.toComponentName(),

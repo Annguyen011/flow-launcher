@@ -217,11 +217,12 @@ private fun RecentAppCard(
     val s = state.settings
     var dragOffsetY by remember(app.id) { mutableFloatStateOf(0f) }
 
-    var iconBitmap by remember(app.id, s.themePreset, s.useThemeIcons, s.iconShape) {
+    val effectivePreset = s.effectiveForActiveProfile().themePreset
+    var iconBitmap by remember(app.id, effectivePreset, s.useThemeIcons, s.smartIconStyle, s.iconShape) {
         mutableStateOf<ImageBitmap?>(iconCache.getCached(app.id))
     }
     if (iconBitmap == null) {
-        LaunchedEffect(app.id, s.themePreset, s.useThemeIcons, s.iconShape) {
+        LaunchedEffect(app.id, effectivePreset, s.useThemeIcons, s.smartIconStyle, s.iconShape) {
             iconBitmap = iconCache.loadIcon(
                 cacheKey = app.id,
                 componentName = app.key.toComponentName(),

@@ -11,12 +11,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -254,50 +257,184 @@ class AppIconCache @Inject constructor(
         return map
     }
 
+    private enum class ThemeIconArtStyle {
+        SWISS_GLASS,      // Lucian Lab: frosted smoked glass + 45° sheen + Swiss corner ticks
+        AMOLED_NEON,      // Pure Black: pitch #000000 core + double glowing OLED neon rim
+        NORDIC_PEBBLE,    // Nordic: soft frosted glacier pebble + top ice-rim highlight
+        TOKYO_CYBER,      // Tokyo Night: chamfered cut-corner badge + violet/cyan neon gradient + CRT lines
+        SNOW_CERAMIC,     // Snow White: tactile porcelain tile + soft recessed shadow + cobalt pip
+        SEPIA_BOOKPLATE,  // Paper Sepia: warm parchment + fountain-pen double frame
+        TONAL_GRADIENT    // Forest, Ocean, Sunset, Rose, Cyber Mint, Material You
+    }
+
     private data class ThemeIconPalette(
-        val bgColor: Int,
-        val borderColor: Int,
+        val bgTop: Int,
+        val bgBottom: Int,
+        val borderStart: Int,
+        val borderEnd: Int,
         val glyphTint: Int,
-        val isLightBg: Boolean
+        val accentDot: Int,
+        val isLightBg: Boolean,
+        val artStyle: ThemeIconArtStyle,
+        val glyphSaturation: Float = 0.22f
     )
 
     private fun paletteFor(preset: FlowThemePreset): ThemeIconPalette = when (preset) {
         FlowThemePreset.LUCIAN_LAB -> ThemeIconPalette(
-            bgColor = Color.parseColor("#E6141821"),
-            borderColor = Color.parseColor("#5590CAF9"),
-            glyphTint = Color.parseColor("#F1F5F9"),
-            isLightBg = false
+            bgTop = Color.parseColor("#EB1D2433"),
+            bgBottom = Color.parseColor("#F00C1018"),
+            borderStart = Color.parseColor("#9990CAF9"),
+            borderEnd = Color.parseColor("#26FFFFFF"),
+            glyphTint = Color.parseColor("#F8FAFC"),
+            accentDot = Color.parseColor("#90CAF9"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.SWISS_GLASS,
+            glyphSaturation = 0.15f
         )
         FlowThemePreset.PURE_BLACK -> ThemeIconPalette(
-            bgColor = Color.parseColor("#F008090C"),
-            borderColor = Color.parseColor("#6664B5F6"),
-            glyphTint = Color.parseColor("#E0F2FE"),
-            isLightBg = false
+            bgTop = Color.parseColor("#FF000000"),
+            bgBottom = Color.parseColor("#FF040507"),
+            borderStart = Color.parseColor("#FF64B5F6"),
+            borderEnd = Color.parseColor("#AAFFFFFF"),
+            glyphTint = Color.parseColor("#FFFFFF"),
+            accentDot = Color.parseColor("#64B5F6"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.AMOLED_NEON,
+            glyphSaturation = 0.05f
         )
         FlowThemePreset.NORDIC -> ThemeIconPalette(
-            bgColor = Color.parseColor("#E61C2432"),
-            borderColor = Color.parseColor("#5988C0D0"),
-            glyphTint = Color.parseColor("#DCEFF5"),
-            isLightBg = false
+            bgTop = Color.parseColor("#EB2F4156"),
+            bgBottom = Color.parseColor("#F21A2433"),
+            borderStart = Color.parseColor("#B3A3E4D7"),
+            borderEnd = Color.parseColor("#4488C0D0"),
+            glyphTint = Color.parseColor("#E6F7FA"),
+            accentDot = Color.parseColor("#88C0D0"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.NORDIC_PEBBLE,
+            glyphSaturation = 0.28f
         )
         FlowThemePreset.TOKYO_NIGHT -> ThemeIconPalette(
-            bgColor = Color.parseColor("#E6181B30"),
-            borderColor = Color.parseColor("#6B9D7CD8"),
-            glyphTint = Color.parseColor("#E9DDFF"),
-            isLightBg = false
+            bgTop = Color.parseColor("#F02A144D"),
+            bgBottom = Color.parseColor("#F5101326"),
+            borderStart = Color.parseColor("#FFFF2E97"),
+            borderEnd = Color.parseColor("#FF00F0FF"),
+            glyphTint = Color.parseColor("#F3E8FF"),
+            accentDot = Color.parseColor("#00F0FF"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TOKYO_CYBER,
+            glyphSaturation = 0.45f
         )
-        FlowThemePreset.SNOW_WHITE, FlowThemePreset.PAPER_SEPIA -> ThemeIconPalette(
-            bgColor = Color.parseColor("#F2FFFFFF"),
-            borderColor = Color.parseColor("#330F172A"),
-            glyphTint = Color.parseColor("#1E293B"),
-            isLightBg = true
+        FlowThemePreset.SNOW_WHITE -> ThemeIconPalette(
+            bgTop = Color.parseColor("#FFFFFFFF"),
+            bgBottom = Color.parseColor("#FFE8EEF5"),
+            borderStart = Color.parseColor("#FFFFFFFF"),
+            borderEnd = Color.parseColor("#400F172A"),
+            glyphTint = Color.parseColor("#0F172A"),
+            accentDot = Color.parseColor("#2563EB"),
+            isLightBg = true,
+            artStyle = ThemeIconArtStyle.SNOW_CERAMIC,
+            glyphSaturation = 0.55f
+        )
+        FlowThemePreset.PAPER_SEPIA -> ThemeIconPalette(
+            bgTop = Color.parseColor("#FFF8F2E6"),
+            bgBottom = Color.parseColor("#FFEADCC4"),
+            borderStart = Color.parseColor("#CCB45309"),
+            borderEnd = Color.parseColor("#8878350F"),
+            glyphTint = Color.parseColor("#3B2412"),
+            accentDot = Color.parseColor("#B45309"),
+            isLightBg = true,
+            artStyle = ThemeIconArtStyle.SEPIA_BOOKPLATE,
+            glyphSaturation = 0.20f
+        )
+        FlowThemePreset.FOREST -> ThemeIconPalette(
+            bgTop = Color.parseColor("#EB163A2A"),
+            bgBottom = Color.parseColor("#F5081711"),
+            borderStart = Color.parseColor("#CC6EE7B7"),
+            borderEnd = Color.parseColor("#4434D399"),
+            glyphTint = Color.parseColor("#ECFDF5"),
+            accentDot = Color.parseColor("#6EE7B7"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TONAL_GRADIENT,
+            glyphSaturation = 0.35f
+        )
+        FlowThemePreset.OCEAN -> ThemeIconPalette(
+            bgTop = Color.parseColor("#EB0F3454"),
+            bgBottom = Color.parseColor("#F5071524"),
+            borderStart = Color.parseColor("#CC38BDF8"),
+            borderEnd = Color.parseColor("#440284C7"),
+            glyphTint = Color.parseColor("#F0F9FF"),
+            accentDot = Color.parseColor("#38BDF8"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TONAL_GRADIENT,
+            glyphSaturation = 0.35f
+        )
+        FlowThemePreset.SUNSET_AMBER -> ThemeIconPalette(
+            bgTop = Color.parseColor("#EB422111"),
+            bgBottom = Color.parseColor("#F5170D08"),
+            borderStart = Color.parseColor("#CCFFB74D"),
+            borderEnd = Color.parseColor("#55FF7043"),
+            glyphTint = Color.parseColor("#FFF8EE"),
+            accentDot = Color.parseColor("#FFB74D"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TONAL_GRADIENT,
+            glyphSaturation = 0.40f
+        )
+        FlowThemePreset.ROSE_VELVET -> ThemeIconPalette(
+            bgTop = Color.parseColor("#EB42182B"),
+            bgBottom = Color.parseColor("#F5170A10"),
+            borderStart = Color.parseColor("#CCF48FB1"),
+            borderEnd = Color.parseColor("#55EC407A"),
+            glyphTint = Color.parseColor("#FFF1F6"),
+            accentDot = Color.parseColor("#F48FB1"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TONAL_GRADIENT,
+            glyphSaturation = 0.38f
+        )
+        FlowThemePreset.CYBER_MINT -> ThemeIconPalette(
+            bgTop = Color.parseColor("#EB0F2E2A"),
+            bgBottom = Color.parseColor("#F5071211"),
+            borderStart = Color.parseColor("#FF2DD4BF"),
+            borderEnd = Color.parseColor("#660D9488"),
+            glyphTint = Color.parseColor("#CCFBF1"),
+            accentDot = Color.parseColor("#2DD4BF"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TOKYO_CYBER,
+            glyphSaturation = 0.30f
         )
         else -> ThemeIconPalette(
-            bgColor = Color.parseColor("#E6141821"),
-            borderColor = Color.parseColor("#5590CAF9"),
+            bgTop = Color.parseColor("#EB252C3B"),
+            bgBottom = Color.parseColor("#F0131720"),
+            borderStart = Color.parseColor("#99A8C7FA"),
+            borderEnd = Color.parseColor("#33A8C7FA"),
             glyphTint = Color.parseColor("#F1F5F9"),
-            isLightBg = false
+            accentDot = Color.parseColor("#A8C7FA"),
+            isLightBg = false,
+            artStyle = ThemeIconArtStyle.TONAL_GRADIENT,
+            glyphSaturation = 0.30f
         )
+    }
+
+    private fun buildThemeShapePath(rect: RectF, sizePx: Int, artStyle: ThemeIconArtStyle): Path {
+        // Tokyo Night & Cyber Mint get a signature chamfered cut-corner cyber silhouette unless user forced Circle
+        if (artStyle == ThemeIconArtStyle.TOKYO_CYBER && activeIconShape != IconShapeOption.CIRCLE) {
+            val cut = sizePx * 0.22f
+            return Path().apply {
+                moveTo(rect.left + sizePx * 0.08f, rect.top)
+                lineTo(rect.right - cut, rect.top)
+                lineTo(rect.right, rect.top + cut)
+                lineTo(rect.right, rect.bottom - sizePx * 0.08f)
+                lineTo(rect.right - sizePx * 0.08f, rect.bottom)
+                lineTo(rect.left + cut, rect.bottom)
+                lineTo(rect.left, rect.bottom - cut)
+                lineTo(rect.left, rect.top + sizePx * 0.08f)
+                close()
+            }
+        }
+        // Nordic gets an organic soft pebble / circle silhouette by default
+        if (artStyle == ThemeIconArtStyle.NORDIC_PEBBLE && activeIconShape == IconShapeOption.SQUIRCLE) {
+            return Path().apply { addOval(rect, Path.Direction.CW) }
+        }
+        return buildShapePath(rect, sizePx)
     }
 
     private fun buildShapePath(rect: RectF, sizePx: Int): Path {
@@ -351,34 +488,148 @@ class AppIconCache @Inject constructor(
     }
 
     /**
-     * Renders a unified, crisp custom-themed icon matching the active theme palette
-     * (themed surface + subtle hairline border + monochrome/tinted app glyph).
-     * Runs once on IO thread so LazyColumn scrolling stays 60fps with zero GPU overhead.
+     * Renders a genuinely creative, theme-signature icon for every curated theme:
+     * - Lucian Lab: Frosted Swiss glass + diagonal sheen + corner registration ticks
+     * - Pure AMOLED: Pitch-black OLED core + glowing neon double rim
+     * - Nordic Frost: Soft arctic glacier pebble + top ice specular arc
+     * - Tokyo Night: Chamfered cut-corner cyber tile + violet/cyan neon border + subtle scanlines
+     * - Snow White: Porcelain ceramic tile + subtle bevel + cobalt indicator pip
+     * - Paper Sepia: Warm bookplate parchment + double fountain-pen frame
      */
     private fun renderThemedCustomIcon(drawable: Drawable, sizePx: Int): Bitmap {
         val palette = paletteFor(activeThemePreset)
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val rect = RectF(1f, 1f, sizePx - 1f, sizePx - 1f)
-        val shapePath = buildShapePath(rect, sizePx)
+        val padOuter = (sizePx * 0.03f).coerceAtLeast(1.5f)
+        val rect = RectF(padOuter, padOuter, sizePx - padOuter, sizePx - padOuter)
+        val shapePath = buildThemeShapePath(rect, sizePx, palette.artStyle)
 
-        // 1. Draw themed custom icon background according to SmartIconStyle
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = when (activeIconStyle) {
-                SmartIconStyle.GLASS -> palette.bgColor
-                SmartIconStyle.MONOCHROME -> Color.TRANSPARENT
-                SmartIconStyle.OUTLINE -> Color.argb(38, Color.red(palette.bgColor), Color.green(palette.bgColor), Color.blue(palette.bgColor))
-                SmartIconStyle.MATERIAL_YOU -> Color.argb(235, Color.red(palette.borderColor), Color.green(palette.borderColor), Color.blue(palette.borderColor))
+        // 1. Background surface according to SmartIconStyle + Theme Art Style
+        when (activeIconStyle) {
+            SmartIconStyle.MONOCHROME -> {
+                // Pure floating glyph with zero container box (stark minimalist)
             }
-            style = Paint.Style.FILL
-        }
-        if (activeIconStyle != SmartIconStyle.MONOCHROME) {
-            canvas.drawPath(shapePath, bgPaint)
+            SmartIconStyle.OUTLINE -> {
+                val tintBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(36, Color.red(palette.bgTop), Color.green(palette.bgTop), Color.blue(palette.bgTop))
+                    style = Paint.Style.FILL
+                }
+                canvas.drawPath(shapePath, tintBg)
+            }
+            SmartIconStyle.MATERIAL_YOU -> {
+                val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+                        Color.argb(235, Color.red(palette.accentDot), Color.green(palette.accentDot), Color.blue(palette.accentDot)),
+                        Color.argb(215, Color.red(palette.borderStart), Color.green(palette.borderStart), Color.blue(palette.borderStart)),
+                        Shader.TileMode.CLAMP
+                    )
+                    style = Paint.Style.FILL
+                }
+                canvas.drawPath(shapePath, pillPaint)
+            }
+            SmartIconStyle.GLASS -> {
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+                        palette.bgTop,
+                        palette.bgBottom,
+                        Shader.TileMode.CLAMP
+                    )
+                    style = Paint.Style.FILL
+                }
+                canvas.drawPath(shapePath, bgPaint)
+
+                // Theme-specific surface artistry inside the clipped tile
+                val saveBg = canvas.save()
+                canvas.clipPath(shapePath)
+                when (palette.artStyle) {
+                    ThemeIconArtStyle.SWISS_GLASS -> {
+                        // Diagonal frosted glass sheen
+                        val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = LinearGradient(
+                                0f, 0f, sizePx * 0.7f, sizePx * 0.7f,
+                                Color.argb(42, 255, 255, 255),
+                                Color.TRANSPARENT,
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawRect(rect, sheen)
+                    }
+                    ThemeIconArtStyle.NORDIC_PEBBLE -> {
+                        // Top arctic ice-light radial bloom
+                        val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = RadialGradient(
+                                sizePx * 0.5f, sizePx * 0.12f, sizePx * 0.65f,
+                                Color.argb(65, 163, 228, 215),
+                                Color.TRANSPARENT,
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawRect(rect, bloom)
+                    }
+                    ThemeIconArtStyle.TOKYO_CYBER -> {
+                        // Subtle cyberpunk CRT horizontal scanlines + neon corner glow
+                        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = RadialGradient(
+                                sizePx * 0.85f, sizePx * 0.15f, sizePx * 0.75f,
+                                Color.argb(72, 255, 46, 151),
+                                Color.TRANSPARENT,
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawRect(rect, glow)
+                        val scanPaint = Paint().apply {
+                            color = Color.argb(26, 0, 240, 255)
+                            strokeWidth = 1f
+                        }
+                        var y = padOuter + 4f
+                        while (y < sizePx - padOuter) {
+                            canvas.drawLine(padOuter, y, sizePx - padOuter, y, scanPaint)
+                            y += 6f
+                        }
+                    }
+                    ThemeIconArtStyle.AMOLED_NEON -> {
+                        // Subtle center-bottom neon underglow inside pitch black
+                        val underglow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = RadialGradient(
+                                sizePx * 0.5f, sizePx * 0.92f, sizePx * 0.6f,
+                                Color.argb(55, 100, 181, 246),
+                                Color.TRANSPARENT,
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawRect(rect, underglow)
+                    }
+                    ThemeIconArtStyle.SNOW_CERAMIC -> {
+                        // Tactile ceramic top highlight
+                        val highlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = LinearGradient(
+                                0f, 0f, 0f, sizePx * 0.45f,
+                                Color.argb(180, 255, 255, 255),
+                                Color.TRANSPARENT,
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawRect(rect, highlight)
+                    }
+                    else -> Unit
+                }
+                canvas.restoreToCount(saveBg)
+            }
         }
 
-        // 2. Extract best foreground glyph layer (Android 13+ monochrome > Adaptive foreground > legacy)
+        // 2. Extract foreground glyph and style with high contrast
         val save = canvas.save()
-        canvas.clipPath(shapePath)
+        if (activeIconStyle != SmartIconStyle.MONOCHROME) {
+            canvas.clipPath(shapePath)
+        }
+
+        val effectiveGlyphTint = when {
+            activeIconStyle == SmartIconStyle.MATERIAL_YOU -> Color.parseColor("#0B1018")
+            activeIconStyle == SmartIconStyle.MONOCHROME -> palette.accentDot
+            else -> palette.glyphTint
+        }
 
         val monoDrawable: Drawable? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             drawable is AdaptiveIconDrawable
@@ -389,12 +640,12 @@ class AppIconCache @Inject constructor(
         if (monoDrawable != null) {
             val glyphBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val gc = Canvas(glyphBmp)
-            val pad = (sizePx * 0.10f).toInt()
+            val pad = (sizePx * 0.14f).toInt()
             monoDrawable.setBounds(pad, pad, sizePx - pad, sizePx - pad)
             monoDrawable.draw(gc)
 
             val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = PorterDuffColorFilter(palette.glyphTint, PorterDuff.Mode.SRC_IN)
+                colorFilter = PorterDuffColorFilter(effectiveGlyphTint, PorterDuff.Mode.SRC_IN)
             }
             canvas.drawBitmap(glyphBmp, 0f, 0f, tintPaint)
             glyphBmp.recycle()
@@ -406,30 +657,35 @@ class AppIconCache @Inject constructor(
             }
             val fgBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val fc = Canvas(fgBmp)
-            val inset = if (drawable is AdaptiveIconDrawable) (sizePx * 0.04f).toInt() else (sizePx * 0.18f).toInt()
+            val inset = if (drawable is AdaptiveIconDrawable) (sizePx * 0.06f).toInt() else (sizePx * 0.20f).toInt()
             fgDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
             fgDrawable.draw(fc)
 
-            // Elegant duotone-monochrome filter preserving icon clarity and contrast
-            val r = Color.red(palette.glyphTint) / 255f
-            val g = Color.green(palette.glyphTint) / 255f
-            val b = Color.blue(palette.glyphTint) / 255f
-            val cm = ColorMatrix().apply { setSaturation(0.18f) }
-            val tintMatrix = if (palette.isLightBg) {
+            val r = Color.red(effectiveGlyphTint) / 255f
+            val g = Color.green(effectiveGlyphTint) / 255f
+            val b = Color.blue(effectiveGlyphTint) / 255f
+            val sat = when (activeIconStyle) {
+                SmartIconStyle.MONOCHROME -> 0.0f
+                SmartIconStyle.OUTLINE -> 0.08f
+                SmartIconStyle.MATERIAL_YOU -> 0.15f
+                SmartIconStyle.GLASS -> palette.glyphSaturation
+            }
+            val cm = ColorMatrix().apply { setSaturation(sat) }
+            val tintMatrix = if (palette.isLightBg || activeIconStyle == SmartIconStyle.MATERIAL_YOU) {
                 ColorMatrix(
                     floatArrayOf(
-                        r * 0.75f, 0f, 0f, 0f, 15f,
-                        0f, g * 0.75f, 0f, 0f, 15f,
-                        0f, 0f, b * 0.75f, 0f, 20f,
+                        r * 0.85f, 0f, 0f, 0f, 8f,
+                        0f, g * 0.85f, 0f, 0f, 8f,
+                        0f, 0f, b * 0.85f, 0f, 12f,
                         0f, 0f, 0f, 1f, 0f
                     )
                 )
             } else {
                 ColorMatrix(
                     floatArrayOf(
-                        r * 0.92f, 0f, 0f, 0f, 38f,
-                        0f, g * 0.92f, 0f, 0f, 40f,
-                        0f, 0f, b * 0.95f, 0f, 46f,
+                        r * 0.96f, 0f, 0f, 0f, 34f,
+                        0f, g * 0.96f, 0f, 0f, 36f,
+                        0f, 0f, b * 0.98f, 0f, 44f,
                         0f, 0f, 0f, 1f, 0f
                     )
                 )
@@ -443,18 +699,65 @@ class AppIconCache @Inject constructor(
         }
         canvas.restoreToCount(save)
 
-        // 3. Draw border according to SmartIconStyle
+        // 3. Draw theme-signature borders & architectural details
         if (activeIconStyle == SmartIconStyle.GLASS || activeIconStyle == SmartIconStyle.OUTLINE) {
+            val strokeW = if (activeIconStyle == SmartIconStyle.OUTLINE) {
+                (sizePx * 0.048f).coerceAtLeast(2.2f)
+            } else {
+                (sizePx * 0.032f).coerceAtLeast(1.6f)
+            }
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (activeIconStyle == SmartIconStyle.OUTLINE) palette.glyphTint else palette.borderColor
+                shader = LinearGradient(
+                    0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+                    palette.borderStart,
+                    palette.borderEnd,
+                    Shader.TileMode.CLAMP
+                )
                 style = Paint.Style.STROKE
-                strokeWidth = if (activeIconStyle == SmartIconStyle.OUTLINE) {
-                    (sizePx * 0.045f).coerceAtLeast(2f)
-                } else {
-                    (sizePx * 0.028f).coerceAtLeast(1.5f)
-                }
+                strokeWidth = strokeW
             }
             canvas.drawPath(shapePath, borderPaint)
+
+            // Signature micro-details unique to each theme!
+            when (palette.artStyle) {
+                ThemeIconArtStyle.SWISS_GLASS -> {
+                    // Precision Swiss registration accent dot in bottom-right
+                    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = palette.accentDot
+                        style = Paint.Style.FILL
+                    }
+                    canvas.drawCircle(sizePx * 0.80f, sizePx * 0.80f, (sizePx * 0.042f).coerceAtLeast(2f), dotPaint)
+                }
+                ThemeIconArtStyle.AMOLED_NEON -> {
+                    // Crisp inner secondary hairline ring for OLED depth
+                    val innerRect = RectF(padOuter + 3f, padOuter + 3f, sizePx - padOuter - 3f, sizePx - padOuter - 3f)
+                    val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(75, 255, 255, 255)
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1f
+                    }
+                    canvas.drawPath(buildThemeShapePath(innerRect, sizePx, palette.artStyle), innerPaint)
+                }
+                ThemeIconArtStyle.SNOW_CERAMIC -> {
+                    // Minimal cobalt ceramic pip at bottom-center
+                    val pipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = palette.accentDot
+                        style = Paint.Style.FILL
+                    }
+                    canvas.drawCircle(sizePx * 0.50f, sizePx * 0.86f, (sizePx * 0.036f).coerceAtLeast(1.8f), pipPaint)
+                }
+                ThemeIconArtStyle.SEPIA_BOOKPLATE -> {
+                    // Inner vintage bookplate double frame
+                    val innerRect = RectF(padOuter + 3.5f, padOuter + 3.5f, sizePx - padOuter - 3.5f, sizePx - padOuter - 3.5f)
+                    val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = palette.borderEnd
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1f
+                    }
+                    canvas.drawPath(buildThemeShapePath(innerRect, sizePx, palette.artStyle), innerPaint)
+                }
+                else -> Unit
+            }
         }
 
         return out

@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
@@ -171,12 +173,12 @@ fun ThemePreviewCard(
                     )
                 }
 
-                // 4 Custom-styled theme icons
+                // 3 Theme-signature custom icons (each theme has a distinct geometry & finish)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MiniThemeIcon(Icons.Outlined.PhotoCamera, iconBg, iconBorder, iconTint, customIconShape)
-                        MiniThemeIcon(Icons.Outlined.ChatBubbleOutline, iconBg, iconBorder, iconTint, customIconShape)
-                        MiniThemeIcon(Icons.Outlined.MusicNote, iconBg, iconBorder, iconTint, customIconShape)
+                        MiniThemeIcon(Icons.Outlined.PhotoCamera, preset, customIconShape)
+                        MiniThemeIcon(Icons.Outlined.ChatBubbleOutline, preset, customIconShape)
+                        MiniThemeIcon(Icons.Outlined.MusicNote, preset, customIconShape)
                     }
                     // Mini Lucian.lab search pill
                     Row(
@@ -232,17 +234,44 @@ fun ThemePreviewCard(
 @Composable
 private fun MiniThemeIcon(
     icon: ImageVector,
-    bg: Color,
-    border: Color,
-    tint: Color,
-    shape: androidx.compose.ui.graphics.Shape
+    preset: FlowThemePreset,
+    fallbackShape: androidx.compose.ui.graphics.Shape
 ) {
+    val shape = when (preset) {
+        FlowThemePreset.TOKYO_NIGHT, FlowThemePreset.CYBER_MINT -> CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp)
+        FlowThemePreset.NORDIC -> CircleShape
+        else -> fallbackShape
+    }
+    val bgBrush = when (preset) {
+        FlowThemePreset.LUCIAN_LAB -> Brush.linearGradient(listOf(Color(0xEB222B3D), Color(0xF00C1018)))
+        FlowThemePreset.PURE_BLACK -> Brush.linearGradient(listOf(Color(0xFF000000), Color(0xFF05070B)))
+        FlowThemePreset.NORDIC -> Brush.linearGradient(listOf(Color(0xEB33495E), Color(0xF21A2433)))
+        FlowThemePreset.TOKYO_NIGHT -> Brush.linearGradient(listOf(Color(0xF02E1656), Color(0xF5111328)))
+        FlowThemePreset.SNOW_WHITE -> Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE7EEF6)))
+        else -> Brush.linearGradient(listOf(preset.previewSpec().surface, preset.previewSpec().bg))
+    }
+    val borderBrush = when (preset) {
+        FlowThemePreset.LUCIAN_LAB -> Brush.linearGradient(listOf(Color(0xB390CAF9), Color(0x33FFFFFF)))
+        FlowThemePreset.PURE_BLACK -> Brush.linearGradient(listOf(Color(0xFF64B5F6), Color(0xCCFFFFFF)))
+        FlowThemePreset.NORDIC -> Brush.linearGradient(listOf(Color(0xCCA3E4D7), Color(0x5588C0D0)))
+        FlowThemePreset.TOKYO_NIGHT -> Brush.linearGradient(listOf(Color(0xFFFF2E97), Color(0xFF00F0FF)))
+        FlowThemePreset.SNOW_WHITE -> Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0x400F172A)))
+        else -> Brush.linearGradient(listOf(preset.previewSpec().accent, preset.previewSpec().accent.copy(alpha = 0.3f)))
+    }
+    val tint = when (preset) {
+        FlowThemePreset.TOKYO_NIGHT -> Color(0xFF00F0FF)
+        FlowThemePreset.SNOW_WHITE -> Color(0xFF0F172A)
+        FlowThemePreset.PURE_BLACK -> Color(0xFFFFFFFF)
+        FlowThemePreset.NORDIC -> Color(0xFFA3E4D7)
+        else -> Color(0xFFF1F5F9)
+    }
+
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(32.dp)
             .clip(shape)
-            .background(bg)
-            .border(0.75.dp, border, shape),
+            .background(bgBrush)
+            .border(if (preset == FlowThemePreset.TOKYO_NIGHT || preset == FlowThemePreset.PURE_BLACK) 1.2.dp else 0.85.dp, borderBrush, shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -251,5 +280,24 @@ private fun MiniThemeIcon(
             tint = tint,
             modifier = Modifier.size(16.dp)
         )
+        if (preset == FlowThemePreset.LUCIAN_LAB) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .size(3.5.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF90CAF9))
+            )
+        } else if (preset == FlowThemePreset.SNOW_WHITE) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp)
+                    .size(3.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF2563EB))
+            )
+        }
     }
 }

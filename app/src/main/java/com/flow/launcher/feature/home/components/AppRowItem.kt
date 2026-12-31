@@ -78,12 +78,14 @@ fun AppRowItem(
         }
     }
 
+    val effectivePreset = settings.effectiveForActiveProfile().themePreset
     var iconBitmap by remember(
         app.id,
         settings.iconPackPackage,
         settings.iconShape,
-        settings.themePreset,
-        settings.useThemeIcons
+        effectivePreset,
+        settings.useThemeIcons,
+        settings.smartIconStyle
     ) {
         mutableStateOf<ImageBitmap?>(if (showIcon) iconCache.getCached(app.id) else null)
     }
@@ -93,8 +95,9 @@ fun AppRowItem(
             app.id,
             settings.iconPackPackage,
             settings.iconShape,
-            settings.themePreset,
-            settings.useThemeIcons
+            effectivePreset,
+            settings.useThemeIcons,
+            settings.smartIconStyle
         ) {
             iconBitmap = iconCache.loadIcon(
                 cacheKey = app.id,

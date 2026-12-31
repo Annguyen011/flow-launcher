@@ -320,8 +320,9 @@ class LauncherViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settingsRepository.settingsFlow.collect { s ->
+                val effectivePreset = s.effectiveForActiveProfile().themePreset
                 iconCache.setIconShape(s.iconShape)
-                iconCache.setThemeStyle(s.themePreset, s.useThemeIcons, s.smartIconStyle)
+                iconCache.setThemeStyle(effectivePreset, s.useThemeIcons, s.smartIconStyle)
                 iconCache.setIconPack(s.iconPackPackage)
                 if (s.showWeatherWidget) {
                     builtInWidgetsRepository.refreshWeather(s.weatherCity, s.weatherLat, s.weatherLon)

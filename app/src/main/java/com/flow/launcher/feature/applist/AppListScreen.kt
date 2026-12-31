@@ -190,7 +190,9 @@ fun AppListScreen(
         showIcons,
         settings.fontScale,
         settings.themePreset,
+        settings.focusProfile,
         settings.useThemeIcons,
+        settings.smartIconStyle,
         settings.iconShape,
         settings.iconPackPackage
     ) {
