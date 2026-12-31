@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flow.launcher.R
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.LocalFlowColors
@@ -537,6 +538,20 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            // Ultra-minimal optional copyright signature at very bottom edge (non-intrusive, toggleable in Settings)
+            if (settings.showHomeSignature && !settings.ultraMinimalMode) {
+                Text(
+                    text = "© Annguyen011 · Flow",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.2.sp
+                    ),
+                    color = flowColors.wallpaperTextSecondary.copy(alpha = 0.48f),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 4.dp)
+                )
             }
         }
         }

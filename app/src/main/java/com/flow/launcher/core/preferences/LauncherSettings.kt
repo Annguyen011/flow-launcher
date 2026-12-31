@@ -213,6 +213,7 @@ data class LauncherSettings(
     val showNetworkStat: Boolean = true,
     val showMusicWidget: Boolean = true,
     val showSearchButton: Boolean = true,
+    val showHomeSignature: Boolean = true,
     val maxFavoritesOnHome: Int = 8,
     val showRecentApps: Boolean = false,
     val showSuggestedApps: Boolean = true,

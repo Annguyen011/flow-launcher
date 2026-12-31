@@ -698,6 +698,8 @@ fun SettingsScreen(
                             }
                             HairlineDivider()
                             ToggleRow(Icons.Outlined.Search, t("Thanh tìm kiếm dưới", "Bottom Quick Bar"), s.showSearchButton) { v -> viewModel.updateSettings { it.copy(showSearchButton = v) } }
+                            HairlineDivider()
+                            ToggleRow(Icons.Outlined.AutoAwesome, t("Chữ ký bản quyền trên Home", "Home Copyright Signature"), s.showHomeSignature) { v -> viewModel.updateSettings { it.copy(showHomeSignature = v) } }
                         }
 
                         if (s.showWeatherWidget && showCityDialog) {
