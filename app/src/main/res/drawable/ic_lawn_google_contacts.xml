@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon from Lawnicons (Apache License 2.0) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="192.0"
+    android:viewportHeight="192.0">
+    <path
+        android:pathData="M67.00,51.00a29.00,29.00 0 1,0 58.00,0a29.00,29.00 0 1,0 -58.00,0z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="12.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M126 106a32.007 32.007 0 0 1 22.627 9.373A31.987 31.987 0 0 1 158 138a32.007 32.007 0 0 1-9.373 22.627A31.987 31.987 0 0 1 126 170m-92-32a31.998 31.998 0 0 1 32-32m-6 32a31.998 31.998 0 0 1 32-32m-26 0h60m0 64H46c-6.627 0-12-5.373-12-12v-20"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="12.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M60 138v20c0 6.627 5.373 12 12 12h20"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="12.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

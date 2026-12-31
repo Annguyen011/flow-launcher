@@ -28,6 +28,7 @@ import android.os.UserHandle
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.ContextCompat
 import com.flow.launcher.core.preferences.FlowThemePreset
 import com.flow.launcher.core.preferences.IconShapeOption
 import com.flow.launcher.core.preferences.SmartIconStyle
@@ -177,12 +178,25 @@ class AppIconCache @Inject constructor(
                 ?: loadFromActiveIconPack(componentName)
                 ?: loadFromLauncherApps(componentName, userHandle)
 
-            val bmp = drawable?.let { drawableToBitmap(it, targetSizePx) }
+            val bmp = drawable?.let { drawableToBitmap(it, componentName.packageName, targetSizePx) }
             if (bmp != null) {
                 bitmapCache.put(cacheKey, bmp)
                 composeCache.put(cacheKey, bmp.asImageBitmap())
             }
             bmp
+        }
+    }
+
+    suspend fun preloadBatch(
+        items: List<Triple<String, ComponentName, UserHandle>>,
+        targetSizePx: Int = 64
+    ) = withContext(iconDispatcher) {
+        for ((cacheKey, comp, user) in items) {
+            if (bitmapCache.get(cacheKey) != null) continue
+            val drawable = loadFromActiveIconPack(comp) ?: loadFromLauncherApps(comp, user) ?: continue
+            val bmp = drawableToBitmap(drawable, comp.packageName, targetSizePx)
+            bitmapCache.put(cacheKey, bmp)
+            composeCache.put(cacheKey, bmp.asImageBitmap())
         }
     }
 
@@ -457,9 +471,9 @@ class AppIconCache @Inject constructor(
         return path
     }
 
-    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+    private fun drawableToBitmap(drawable: Drawable, packageName: String, sizePx: Int): Bitmap {
         if (useThemeIcons && activeIconPackPackage.isBlank()) {
-            return renderThemedCustomIcon(drawable, sizePx)
+            return renderThemedCustomIcon(drawable, packageName, sizePx)
         }
 
         val raw = if (drawable is BitmapDrawable && drawable.bitmap != null) {
@@ -496,7 +510,7 @@ class AppIconCache @Inject constructor(
      * - Snow White: Porcelain ceramic tile + subtle bevel + cobalt indicator pip
      * - Paper Sepia: Warm bookplate parchment + double fountain-pen frame
      */
-    private fun renderThemedCustomIcon(drawable: Drawable, sizePx: Int): Bitmap {
+    private fun renderThemedCustomIcon(drawable: Drawable, packageName: String, sizePx: Int): Bitmap {
         val palette = paletteFor(activeThemePreset)
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -631,71 +645,48 @@ class AppIconCache @Inject constructor(
             else -> palette.glyphTint
         }
 
-        val monoDrawable: Drawable? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        val lawnVectorResId = LawniconsCatalog.resolveVectorIcon(packageName)
+        val lawnDrawable: Drawable? = lawnVectorResId?.let { resId ->
+            runCatching { ContextCompat.getDrawable(context, resId)?.mutate() }.getOrNull()
+        }
+
+        val monoDrawable: Drawable? = if (lawnDrawable == null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             drawable is AdaptiveIconDrawable
         ) {
             drawable.monochrome
         } else null
 
-        if (monoDrawable != null) {
-            val glyphBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val gc = Canvas(glyphBmp)
+        if (lawnDrawable != null) {
+            // Priority 1: Crisp hand-crafted Apache-2.0 Lawnicons vector glyph!
+            val pad = if (activeIconStyle == SmartIconStyle.MONOCHROME) (sizePx * 0.08f).toInt() else (sizePx * 0.21f).toInt()
+            lawnDrawable.setBounds(pad, pad, sizePx - pad, sizePx - pad)
+            lawnDrawable.colorFilter = PorterDuffColorFilter(effectiveGlyphTint, PorterDuff.Mode.SRC_IN)
+            lawnDrawable.draw(canvas)
+        } else if (monoDrawable != null) {
+            // Priority 2: Official Android 13+ adaptive monochrome vector layer
             val pad = (sizePx * 0.14f).toInt()
-            monoDrawable.setBounds(pad, pad, sizePx - pad, sizePx - pad)
-            monoDrawable.draw(gc)
-
-            val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = PorterDuffColorFilter(effectiveGlyphTint, PorterDuff.Mode.SRC_IN)
-            }
-            canvas.drawBitmap(glyphBmp, 0f, 0f, tintPaint)
-            glyphBmp.recycle()
+            val monoMut = monoDrawable.mutate()
+            monoMut.setBounds(pad, pad, sizePx - pad, sizePx - pad)
+            monoMut.colorFilter = PorterDuffColorFilter(effectiveGlyphTint, PorterDuff.Mode.SRC_IN)
+            monoMut.draw(canvas)
         } else {
-            val fgDrawable: Drawable = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
-                drawable.foreground
+            // Priority 3: Keep original app icon CRISP & readable (never muddy it with heavy tint!)
+            val inset = if (drawable is AdaptiveIconDrawable) (sizePx * 0.08f).toInt() else (sizePx * 0.16f).toInt()
+            if (activeIconStyle == SmartIconStyle.MONOCHROME) {
+                val fgBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+                val fc = Canvas(fgBmp)
+                val src = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) drawable.foreground else drawable
+                src.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                src.draw(fc)
+                val cm = ColorMatrix().apply { setSaturation(0f) }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) }
+                canvas.drawBitmap(fgBmp, 0f, 0f, paint)
+                fgBmp.recycle()
             } else {
-                drawable
+                drawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                drawable.draw(canvas)
             }
-            val fgBmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val fc = Canvas(fgBmp)
-            val inset = if (drawable is AdaptiveIconDrawable) (sizePx * 0.06f).toInt() else (sizePx * 0.20f).toInt()
-            fgDrawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
-            fgDrawable.draw(fc)
-
-            val r = Color.red(effectiveGlyphTint) / 255f
-            val g = Color.green(effectiveGlyphTint) / 255f
-            val b = Color.blue(effectiveGlyphTint) / 255f
-            val sat = when (activeIconStyle) {
-                SmartIconStyle.MONOCHROME -> 0.0f
-                SmartIconStyle.OUTLINE -> 0.08f
-                SmartIconStyle.MATERIAL_YOU -> 0.15f
-                SmartIconStyle.GLASS -> palette.glyphSaturation
-            }
-            val cm = ColorMatrix().apply { setSaturation(sat) }
-            val tintMatrix = if (palette.isLightBg || activeIconStyle == SmartIconStyle.MATERIAL_YOU) {
-                ColorMatrix(
-                    floatArrayOf(
-                        r * 0.85f, 0f, 0f, 0f, 8f,
-                        0f, g * 0.85f, 0f, 0f, 8f,
-                        0f, 0f, b * 0.85f, 0f, 12f,
-                        0f, 0f, 0f, 1f, 0f
-                    )
-                )
-            } else {
-                ColorMatrix(
-                    floatArrayOf(
-                        r * 0.96f, 0f, 0f, 0f, 34f,
-                        0f, g * 0.96f, 0f, 0f, 36f,
-                        0f, 0f, b * 0.98f, 0f, 44f,
-                        0f, 0f, 0f, 1f, 0f
-                    )
-                )
-            }
-            cm.postConcat(tintMatrix)
-            val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(cm)
-            }
-            canvas.drawBitmap(fgBmp, 0f, 0f, glyphPaint)
-            fgBmp.recycle()
         }
         canvas.restoreToCount(save)
 

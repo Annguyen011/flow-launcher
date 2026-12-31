@@ -75,6 +75,11 @@ private sealed interface AppListRow {
     data class Entry(val app: AppItem) : AppListRow
 }
 
+private class ScrollPosTracker {
+    var index: Int = 0
+    var offsetPx: Int = 0
+}
+
 /**
  * Shared scroll bridge allowing a single persistent AlphabetScrubber overlay to seamlessly
  * transition from Home into AppList and keep scrubbing continuously without lifting the finger.
@@ -117,8 +122,24 @@ fun AppListScreen(
     val showIcons = settings.showAppIcons && !settings.ultraMinimalMode
 
     var viewportHeightPx by remember { mutableFloatStateOf(1f) }
-    var firstVisibleIndex by remember { mutableIntStateOf(0) }
-    var firstVisibleOffsetPx by remember { mutableIntStateOf(0) }
+    val scrollPos = remember { ScrollPosTracker() }
+
+    // Pre-warm all visible app icons in background IO pool so rapid A-Z scrubbing hits LruCache in 0ms
+    LaunchedEffect(
+        state.visibleApps,
+        settings.themePreset,
+        settings.focusProfile,
+        settings.useThemeIcons,
+        settings.smartIconStyle,
+        settings.iconShape,
+        settings.iconPackPackage
+    ) {
+        if (showIcons && state.visibleApps.isNotEmpty()) {
+            iconCache.preloadBatch(
+                state.visibleApps.map { Triple(it.id, it.key.toComponentName(), it.userHandle) }
+            )
+        }
+    }
 
     val (rows, letterToIndex, availableLetters) = remember(state.visibleApps, settings.appSortOrder) {
         if (settings.appSortOrder == AppSortOrder.FREQUENCY) {
@@ -216,8 +237,8 @@ fun AppListScreen(
             val idx = letterToIndex[initialLetter]
             if (idx != null) {
                 layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
-                firstVisibleIndex = idx
-                firstVisibleOffsetPx = 0
+                scrollPos.index = idx
+                scrollPos.offsetPx = 0
             }
         }
     }
@@ -240,8 +261,8 @@ fun AppListScreen(
                     if (rows.isEmpty()) 0f
                     else {
                         val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
-                        val firstIdx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
-                        val currentPx = cumulativeTopsPx[firstIdx] + firstVisibleOffsetPx
+                        val firstIdx = scrollPos.index.coerceIn(0, rows.lastIndex)
+                        val currentPx = cumulativeTopsPx[firstIdx] + scrollPos.offsetPx
                         (currentPx / scrollable).coerceIn(0f, 1f)
                     }
                 }
@@ -257,12 +278,17 @@ fun AppListScreen(
                             if (cumulativeTopsPx[mid] <= targetPx) lo = mid else hi = mid - 1
                         }
                         val offsetPx = (targetPx - cumulativeTopsPx[lo]).toInt().coerceAtLeast(0)
-                        lm.scrollToPositionWithOffset(lo, -offsetPx)
-                        firstVisibleIndex = lo
-                        firstVisibleOffsetPx = offsetPx
-                        scrollBridge.activeLetter = when (val r = rows[lo]) {
+                        if (scrollPos.index != lo || kotlin.math.abs(scrollPos.offsetPx - offsetPx) >= 2) {
+                            lm.scrollToPositionWithOffset(lo, -offsetPx)
+                            scrollPos.index = lo
+                            scrollPos.offsetPx = offsetPx
+                        }
+                        val newLetter = when (val r = rows[lo]) {
                             is AppListRow.Header -> r.letter
                             is AppListRow.Entry -> r.app.alphabetBucket
+                        }
+                        if (scrollBridge.activeLetter != newLetter) {
+                            scrollBridge.activeLetter = newLetter
                         }
                     }
                 }
@@ -270,9 +296,11 @@ fun AppListScreen(
                     val idx = letterToIndex[ch]
                     if (idx != null) {
                         layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
-                        firstVisibleIndex = idx
-                        firstVisibleOffsetPx = 0
-                        scrollBridge.activeLetter = ch
+                        scrollPos.index = idx
+                        scrollPos.offsetPx = 0
+                        if (scrollBridge.activeLetter != ch) {
+                            scrollBridge.activeLetter = ch
+                        }
                     }
                 }
             } else {
@@ -395,7 +423,8 @@ fun AppListScreen(
                                     layoutManagerRef = lm
                                     this.adapter = adapter
                                     setHasFixedSize(true)
-                                    setItemViewCacheSize(24)
+                                    setItemViewCacheSize(32)
+                                    recycledViewPool.setMaxRecycledViews(1, 36)
                                     itemAnimator = null
                                     isVerticalScrollBarEnabled = false
                                     clipToPadding = false
@@ -404,9 +433,9 @@ fun AppListScreen(
                                         override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                                             val first = lm.findFirstVisibleItemPosition()
                                             if (first >= 0) {
-                                                firstVisibleIndex = first
+                                                scrollPos.index = first
                                                 val topView = lm.findViewByPosition(first)
-                                                firstVisibleOffsetPx = -(topView?.top ?: 0)
+                                                scrollPos.offsetPx = -(topView?.top ?: 0)
                                             }
                                         }
                                     })
@@ -455,24 +484,15 @@ fun AppListScreen(
 
                 // Only render inline scrubber if not controlled by the shared persistent scrubber in MainActivity
                 if (scrollBridge == null && settings.showAlphabetScrollbar && rows.isNotEmpty()) {
-                    val currentLetter = remember(rows, firstVisibleIndex) {
-                        val idx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
-                        when (val r = rows[idx]) {
-                            is AppListRow.Header -> r.letter
-                            is AppListRow.Entry -> r.app.alphabetBucket
-                        }
-                    }
-
                     AlphabetScrubber(
                         availableLetters = availableLetters,
                         hapticEnabled = settings.hapticFeedback,
                         sensitivity = settings.alphabetSensitivity,
                         isOnRight = scrubberOnRight,
-                        activeLetterOverride = currentLetter,
                         scrollProgress = {
                             val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
-                            val firstIdx = firstVisibleIndex.coerceIn(0, rows.lastIndex)
-                            val currentPx = cumulativeTopsPx[firstIdx] + firstVisibleOffsetPx
+                            val firstIdx = scrollPos.index.coerceIn(0, rows.lastIndex)
+                            val currentPx = cumulativeTopsPx[firstIdx] + scrollPos.offsetPx
                             (currentPx / scrollable).coerceIn(0f, 1f)
                         },
                         onFractionChanged = { fraction ->
@@ -487,8 +507,8 @@ fun AppListScreen(
                             }
                             val offsetPx = (targetPx - cumulativeTopsPx[lo]).toInt().coerceAtLeast(0)
                             lm.scrollToPositionWithOffset(lo, -offsetPx)
-                            firstVisibleIndex = lo
-                            firstVisibleOffsetPx = offsetPx
+                            scrollPos.index = lo
+                            scrollPos.offsetPx = offsetPx
                         },
                         onLetterSelected = { ch ->
                             val idx = letterToIndex[ch]
@@ -619,13 +639,14 @@ private class FastAppRecyclerAdapter(
                         vh.icon.layoutParams = iconLp
                     }
 
+                    vh.loadJob?.cancel()
                     val cached = iconCache.getCachedBitmap(app.id)
                     vh.icon.tag = app.id
                     if (cached != null) {
                         vh.icon.setImageBitmap(cached)
                     } else {
                         vh.icon.setImageDrawable(null)
-                        scope.launch {
+                        vh.loadJob = scope.launch {
                             val loaded = iconCache.loadBitmap(
                                 cacheKey = app.id,
                                 componentName = app.key.toComponentName(),
@@ -700,6 +721,7 @@ private class FastAppRecyclerAdapter(
         val icon: ImageView = root.getChildAt(0) as ImageView
         val label: TextView = root.getChildAt(1) as TextView
         var boundApp: AppItem? = null
+        var loadJob: kotlinx.coroutines.Job? = null
 
         init {
             root.setOnClickListener {
