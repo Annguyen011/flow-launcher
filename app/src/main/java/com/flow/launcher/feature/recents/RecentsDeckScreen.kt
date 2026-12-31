@@ -4,7 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ViewCarousel
@@ -48,24 +49,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.ThemeWallpaperArtwork
 import com.flow.launcher.core.platform.AppIconCache
 import com.flow.launcher.domain.model.AppItem
 import com.flow.launcher.feature.home.LauncherUiState
+import kotlin.math.abs
 
 /**
- * Theme-matched Recents Deck opened via Swipe Up from Home.
- * Displays recently launched apps as swipe-up-to-dismiss cards styled with the active theme,
- * with direct shortcuts to Android App Info (for official Force Stop) and System Recents.
+ * Ultra-smooth, lightweight Layered / Stacked Cards Recents Deck.
+ * Swipe any layered card left or right (GPU-only graphicsLayer) to dismiss cleanly.
  */
 @Composable
 fun RecentsDeckScreen(
@@ -82,23 +86,23 @@ fun RecentsDeckScreen(
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
-    // Uses unified Focus-filtered recentApps from LauncherViewModel (P0-5!)
+    val effectivePreset = s.effectiveForActiveProfile().themePreset
+    val isVi = LocalConfiguration.current.locales[0]?.language == "vi"
     val recentApps = state.recentApps
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (s.useThemeWallpaper) {
-            ThemeWallpaperArtwork(preset = s.themePreset, modifier = Modifier.fillMaxSize())
+        if (s.useThemeWallpaper && !s.useCustomTheme) {
+            ThemeWallpaperArtwork(preset = effectivePreset, modifier = Modifier.fillMaxSize())
         }
 
-        // Theme-matched translucent backdrop
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.84f))
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.86f))
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(bottom = FlowSpacing.lg)
         ) {
-            // Top bar
+            // Compact top bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,14 +116,21 @@ fun RecentsDeckScreen(
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
+                Icon(
+                    imageVector = Icons.Outlined.Layers,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Recent App History",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = if (isVi) "Ứng dụng gần đây (${recentApps.size})" else "Recent Apps (${recentApps.size})",
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Swipe up to remove from history · Tap info for Android App Settings",
+                        text = if (isVi) "Vuốt ngang để gỡ · Chạm để mở lại" else "Swipe sideways to remove · Tap to reopen",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -133,7 +144,7 @@ fun RecentsDeckScreen(
                 }
             }
 
-            // Main horizontal swipeable card deck
+            // Layered / Stacked Cards vertical deck (ultra-lightweight GPU swipe)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -142,30 +153,40 @@ fun RecentsDeckScreen(
             ) {
                 if (recentApps.isEmpty()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Outlined.Layers,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
                         Text(
-                            text = "No recent apps in Flow",
+                            text = if (isVi) "Chưa có ứng dụng gần đây" else "No recent apps yet",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Spacer(modifier = Modifier.height(FlowSpacing.xs))
-                        Text(
-                            text = "Apps you launch from Flow Launcher will appear here.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = FlowSpacing.xl),
-                        horizontalArrangement = Arrangement.spacedBy(FlowSpacing.lg),
-                        verticalAlignment = Alignment.CenterVertically
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = FlowSpacing.lg,
+                            end = FlowSpacing.lg,
+                            top = FlowSpacing.md,
+                            bottom = 72.dp
+                        ),
+                        // Negative spacing creates the sleek layered/stacked card overlap!
+                        verticalArrangement = Arrangement.spacedBy((-36).dp)
                     ) {
-                        items(recentApps, key = { "recent_card_${it.id}" }) { app ->
-                            RecentAppCard(
+                        itemsIndexed(recentApps, key = { _, app -> "stack_card_${app.id}" }) { index, app ->
+                            LayeredRecentCard(
                                 app = app,
+                                layerIndex = index,
+                                totalCount = recentApps.size,
                                 isPinned = app.id in state.pinnedRecentKeys,
                                 state = state,
                                 iconCache = iconCache,
+                                isVi = isVi,
                                 onOpen = { onOpenApp(app) },
                                 onDismiss = { onDismissRecent(app) },
                                 onTogglePin = { onTogglePinRecent(app) },
@@ -176,11 +197,11 @@ fun RecentsDeckScreen(
                 }
             }
 
-            // Bottom action bar (Clear All + System Recents)
+            // Bottom icon-first action bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = FlowSpacing.xl),
+                    .padding(horizontal = FlowSpacing.lg),
                 horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -190,13 +211,13 @@ fun RecentsDeckScreen(
                 ) {
                     Icon(Icons.Outlined.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Clear All")
+                    Text(if (isVi) "Dọn tất cả" else "Clear All")
                 }
 
                 OutlinedButton(onClick = onOpenSystemRecents) {
                     Icon(Icons.Outlined.ViewCarousel, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("System Recents")
+                    Text(if (isVi) "Đa nhiệm hệ thống" else "System Recents")
                 }
             }
         }
@@ -204,18 +225,21 @@ fun RecentsDeckScreen(
 }
 
 @Composable
-private fun RecentAppCard(
+private fun LayeredRecentCard(
     app: AppItem,
+    layerIndex: Int,
+    totalCount: Int,
     isPinned: Boolean,
     state: LauncherUiState,
     iconCache: AppIconCache,
+    isVi: Boolean,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,
     onAppInfo: () -> Unit
 ) {
     val s = state.settings
-    var dragOffsetY by remember(app.id) { mutableFloatStateOf(0f) }
+    var dragOffsetX by remember(app.id) { mutableFloatStateOf(0f) }
 
     val effectivePreset = s.effectiveForActiveProfile().themePreset
     var iconBitmap by remember(app.id, effectivePreset, s.useThemeIcons, s.smartIconStyle, s.iconShape) {
@@ -233,146 +257,130 @@ private fun RecentAppCard(
         }
     }
 
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(24.dp)
+    val depthFactor = (1f - (totalCount - 1 - layerIndex).coerceAtMost(5) * 0.014f).coerceIn(0.92f, 1f)
     val minutesAgo = ((System.currentTimeMillis() - app.lastLaunchedAt) / 60_000L).coerceAtLeast(0L)
     val timeLabel = when {
-        minutesAgo < 1L -> "Just now"
-        minutesAgo < 60L -> "${minutesAgo}m ago"
-        else -> "${minutesAgo / 60L}h ago"
+        minutesAgo < 1L -> if (isVi) "Vừa xong" else "Just now"
+        minutesAgo < 60L -> if (isVi) "${minutesAgo}p" else "${minutesAgo}m"
+        else -> if (isVi) "${minutesAgo / 60L}g" else "${minutesAgo / 60L}h"
     }
+
+    val cardGradient = Brush.verticalGradient(
+        listOf(
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f)
+        )
+    )
 
     Column(
         modifier = Modifier
-            .width(224.dp)
-            .height(340.dp)
+            .fillMaxWidth()
+            .height(142.dp)
+            .zIndex(layerIndex.toFloat())
             .graphicsLayer {
-                translationY = dragOffsetY
-                val progress = (-dragOffsetY / 260f).coerceIn(0f, 1f)
-                alpha = 1f - progress * 0.7f
-                scaleX = 1f - progress * 0.08f
-                scaleY = 1f - progress * 0.08f
+                translationX = dragOffsetX
+                rotationZ = (dragOffsetX / 45f).coerceIn(-10f, 10f)
+                val dismissProgress = (abs(dragOffsetX) / 300f).coerceIn(0f, 1f)
+                alpha = 1f - dismissProgress * 0.75f
+                scaleX = depthFactor * (1f - dismissProgress * 0.06f)
+                scaleY = depthFactor * (1f - dismissProgress * 0.04f)
             }
             .pointerInput(app.id) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { _, dragAmount ->
-                        // Allow swiping upward to dismiss card
-                        dragOffsetY = (dragOffsetY + dragAmount).coerceAtMost(24f)
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, dragAmount ->
+                        dragOffsetX += dragAmount
                     },
                     onDragEnd = {
-                        if (dragOffsetY < -140f) {
+                        if (abs(dragOffsetX) > 150f) {
                             onDismiss()
                         } else {
-                            dragOffsetY = 0f
+                            dragOffsetX = 0f
                         }
                     },
-                    onDragCancel = { dragOffsetY = 0f }
+                    onDragCancel = { dragOffsetX = 0f }
                 )
             }
             .clip(cardShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), cardShape)
+            .background(cardGradient)
+            .border(
+                width = if (isPinned) 1.5.dp else 1.dp,
+                color = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                shape = cardShape
+            )
             .clickable(onClick = onOpen)
-            .padding(FlowSpacing.lg),
+            .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.md),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Card header
+        // Card header row (always visible even when stacked!)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = timeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Row {
-                IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.PushPin,
-                        contentDescription = if (isPinned) "Unpin" else "Pin",
-                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                IconButton(onClick = onAppInfo, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = "App info / Force stop",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Dismiss",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        // Center showcase with themed custom icon
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val bmp = iconBitmap
-            if (bmp != null) {
+            if (iconBitmap != null) {
                 Image(
-                    bitmap = bmp,
+                    bitmap = iconBitmap!!,
                     contentDescription = app.displayLabel,
                     filterQuality = FilterQuality.Low,
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier.size(38.dp)
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = app.displayLabel.take(1).uppercase(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                )
             }
-            Spacer(modifier = Modifier.height(FlowSpacing.md))
-            Text(
-                text = app.displayLabel,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = app.packageName,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(modifier = Modifier.width(FlowSpacing.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.displayLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = timeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.PushPin,
+                    contentDescription = "Pin",
+                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onAppInfo, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = "App Info",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Remove",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
-        // Footer hint
+        // Subtle layer accent bar at bottom of card
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Tap to open · Swipe up to remove",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+                .fillMaxWidth(0.32f)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                .align(Alignment.CenterHorizontally)
+        )
     }
 }

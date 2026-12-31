@@ -1,5 +1,6 @@
 package com.flow.launcher.feature.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,15 +27,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import com.flow.launcher.core.common.UniversalSearchProviders
@@ -101,6 +112,7 @@ fun HomeScreen(
     onGestureLongPress: () -> Unit,
     onToggleFocusMode: () -> Unit,
     onCycleFocusProfile: () -> Unit = {},
+    onOpenRecents: () -> Unit = {},
     onOpenNotificationCenter: () -> Unit = {},
     onDismissNotification: (LauncherNotification) -> Unit = {},
     modifier: Modifier = Modifier
@@ -175,8 +187,42 @@ fun HomeScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
         val scrubberOnRight = settings.handedness == HandednessOption.RIGHT
-        val contentPaddingEnd = if (settings.showAlphabetScrollbar && scrubberOnRight) 36.dp else 0.dp
-        val contentPaddingStart = if (settings.showAlphabetScrollbar && !scrubberOnRight) 36.dp else 0.dp
+        val showLeftRecentsRail = !settings.ultraMinimalMode
+        val contentPaddingEnd = if (settings.showAlphabetScrollbar && scrubberOnRight) 38.dp else if (showLeftRecentsRail && !scrubberOnRight) 44.dp else 0.dp
+        val contentPaddingStart = if (settings.showAlphabetScrollbar && !scrubberOnRight) 38.dp else if (showLeftRecentsRail && scrubberOnRight) 44.dp else 0.dp
+
+        // Floating Left (or opposite-hand) Active Apps / Recents Rail -> 1-tap opens Stacked Layered Deck!
+        if (showLeftRecentsRail) {
+            val railApps = state.recentApps.take(4)
+            Column(
+                modifier = Modifier
+                    .align(if (scrubberOnRight) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 5.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(flowColors.panelSurface.copy(alpha = 0.56f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenRecents)
+                    .padding(vertical = 10.dp, horizontal = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Layers,
+                    contentDescription = "Recent Apps",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                railApps.forEach { app ->
+                    HomeMiniAppIcon(
+                        app = app,
+                        settings = settings,
+                        iconCache = iconCache,
+                        sizeDp = 26,
+                        onClick = onOpenRecents
+                    )
+                }
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -193,7 +239,7 @@ fun HomeScreen(
                 )
             }
 
-            // Focus Profile Quick Switcher pill or Default Launcher subtle prompt
+            // Compact Icon-Only Focus Profile & Default Launcher badges (zero text clutter!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -202,60 +248,31 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val activeProfile = settings.focusProfile
-                if (activeProfile != FocusProfileMode.OFF || settings.focusModeEnabled) {
-                    val profileLabel = when (activeProfile) {
-                        FocusProfileMode.STUDY -> if (isVi) "Học tập" else "Study"
-                        FocusProfileMode.WORK -> if (isVi) "Làm việc" else "Work"
-                        FocusProfileMode.LEISURE -> if (isVi) "Giải trí" else "Leisure"
-                        FocusProfileMode.SLEEP -> if (isVi) "Ngủ" else "Sleep"
-                        FocusProfileMode.OFF -> stringResource(R.string.focus_mode_active)
+                if (!settings.ultraMinimalMode || activeProfile != FocusProfileMode.OFF || settings.focusModeEnabled) {
+                    val profileIcon = when (activeProfile) {
+                        FocusProfileMode.STUDY -> Icons.Outlined.School
+                        FocusProfileMode.WORK -> Icons.Outlined.WorkOutline
+                        FocusProfileMode.LEISURE -> Icons.Outlined.Headphones
+                        FocusProfileMode.SLEEP -> Icons.Outlined.Bedtime
+                        FocusProfileMode.OFF -> if (settings.focusModeEnabled) Icons.Outlined.DoNotDisturbOn else Icons.Outlined.AutoAwesome
                     }
+                    val isActive = activeProfile != FocusProfileMode.OFF || settings.focusModeEnabled
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                        modifier = Modifier.clickable {
-                            if (activeProfile != FocusProfileMode.OFF) onCycleFocusProfile() else onToggleFocusMode()
-                        }
+                        shape = CircleShape,
+                        color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else flowColors.panelSurface.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .clickable {
+                                if (activeProfile != FocusProfileMode.OFF || !settings.focusModeEnabled) onCycleFocusProfile() else onToggleFocusMode()
+                            }
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.DoNotDisturbOn,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = profileLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = flowColors.wallpaperTextPrimary
-                            )
-                        }
-                    }
-                } else if (!settings.ultraMinimalMode) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = flowColors.panelSurface.copy(alpha = 0.45f),
-                        modifier = Modifier.clickable(onClick = onCycleFocusProfile)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = flowColors.wallpaperTextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (isVi) "Chế độ" else "Focus",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = flowColors.wallpaperTextSecondary
+                                imageVector = profileIcon,
+                                contentDescription = "Focus Mode",
+                                tint = if (isActive) MaterialTheme.colorScheme.primary else flowColors.wallpaperTextSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -265,16 +282,21 @@ fun HomeScreen(
 
                 if (!state.isDefaultLauncher && !settings.ultraMinimalMode) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = flowColors.panelSurface.copy(alpha = 0.78f),
-                        modifier = Modifier.clickable(onClick = onRequestDefaultLauncher)
+                        shape = CircleShape,
+                        color = flowColors.panelSurface.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape)
+                            .clickable(onClick = onRequestDefaultLauncher)
                     ) {
-                        Text(
-                            text = stringResource(R.string.set_default_launcher),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Home,
+                                contentDescription = stringResource(R.string.set_default_launcher),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -306,61 +328,31 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(FlowSpacing.lg))
                 }
 
-                // Smart Home Screen: Contextual Time-of-Day & Focus Profile Suggestions
+                // Smart Home Screen: Sleek Icon-Only Contextual Suggestions Dock (zero text clutter!)
                 if (settings.smartTimeSuggestions && !settings.ultraMinimalMode && smartSet.suggestedApps.isNotEmpty()) {
                     item(key = "smart_home_strip") {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.xs)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = if (isVi) smartSet.badgeTitleVi else smartSet.badgeTitleEn,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            smartSet.suggestedApps.forEach { app ->
+                                HomeMiniAppIcon(
+                                    app = app,
+                                    settings = settings,
+                                    iconCache = iconCache,
+                                    sizeDp = 38,
+                                    onClick = { onAppClick(app) }
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isVi) smartSet.badgeTitleVi else smartSet.badgeTitleEn,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = flowColors.wallpaperTextPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isVi) smartSet.subtitleVi else smartSet.subtitleEn,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = flowColors.wallpaperTextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                smartSet.suggestedApps.forEach { app ->
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = flowColors.panelSurface.copy(alpha = 0.56f),
-                                        modifier = Modifier
-                                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                                            .clickable { onAppClick(app) }
-                                    ) {
-                                        Text(
-                                            text = app.displayLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = flowColors.wallpaperTextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(FlowSpacing.md))
@@ -470,49 +462,46 @@ fun HomeScreen(
                 }
             }
 
-            // Bottom Quick Access Control bar (Lucian.lab hairline glass pill, zero heavy shadow)
+            // Sleek Pure-Icon Floating Glass Dock (replaces text-heavy bottom bar!)
             if (settings.showSearchButton) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
+                    contentAlignment = Alignment.Center
                 ) {
                     val pillShape = RoundedCornerShape(28.dp)
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = FlowSpacing.touchTargetMin)
                             .clip(pillShape)
-                            .background(flowColors.panelSurface.copy(alpha = 0.52f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), pillShape)
-                            .clickable(onClick = onOpenSearch)
-                            .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.md),
+                            .background(flowColors.panelSurface.copy(alpha = 0.56f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), pillShape)
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = stringResource(R.string.search_apps_hint),
-                            tint = flowColors.wallpaperTextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(FlowSpacing.sm))
-                        Text(
-                            text = stringResource(R.string.search_apps_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = flowColors.wallpaperTextSecondary
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(pillShape)
-                            .background(flowColors.panelSurface.copy(alpha = 0.52f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), pillShape)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        IconButton(
+                            onClick = onOpenSearch,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = stringResource(R.string.search_apps_hint),
+                                tint = flowColors.wallpaperTextPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenRecents,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Layers,
+                                contentDescription = "Recents",
+                                tint = flowColors.wallpaperTextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         IconButton(
                             onClick = onOpenQuickPanel,
                             modifier = Modifier.size(44.dp)
@@ -532,7 +521,7 @@ fun HomeScreen(
                                 imageVector = Icons.Outlined.Apps,
                                 contentDescription = stringResource(R.string.all_apps),
                                 tint = flowColors.wallpaperTextPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         IconButton(
@@ -550,6 +539,67 @@ fun HomeScreen(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun HomeMiniAppIcon(
+    app: AppItem,
+    settings: com.flow.launcher.core.preferences.LauncherSettings,
+    iconCache: AppIconCache,
+    sizeDp: Int,
+    onClick: () -> Unit
+) {
+    val effectivePreset = settings.effectiveForActiveProfile().themePreset
+    var bmp by remember(
+        app.id,
+        effectivePreset,
+        settings.useThemeIcons,
+        settings.smartIconStyle,
+        settings.iconShape,
+        settings.iconPackPackage
+    ) {
+        mutableStateOf<ImageBitmap?>(iconCache.getCached(app.id))
+    }
+    if (bmp == null) {
+        LaunchedEffect(
+            app.id,
+            effectivePreset,
+            settings.useThemeIcons,
+            settings.smartIconStyle,
+            settings.iconShape,
+            settings.iconPackPackage
+        ) {
+            bmp = iconCache.loadIcon(
+                cacheKey = app.id,
+                componentName = app.key.toComponentName(),
+                userHandle = app.userHandle,
+                customIconPackage = app.customIconPackage,
+                customIconDrawable = app.customIconDrawable
+            )
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp!!,
+                contentDescription = app.displayLabel,
+                filterQuality = FilterQuality.Low,
+                modifier = Modifier.size(sizeDp.dp)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(sizeDp.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+            )
         }
     }
 }

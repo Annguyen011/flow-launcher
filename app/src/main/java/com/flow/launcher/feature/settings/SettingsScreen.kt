@@ -352,6 +352,99 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(FlowSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
+                    // Visual Theme Carousel right inside Appearance Settings!
+                    item {
+                        SectionLabel(t("CHỌN GIAO DIỆN (THEME)", "CURATED THEMES"))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                        ) {
+                            items(CURATED_THEMES, key = { "appear_${it.name}" }) { preset ->
+                                ThemePreviewCard(
+                                    preset = preset,
+                                    iconShape = s.iconShape,
+                                    selected = !s.useCustomTheme && s.themePreset == preset,
+                                    onClick = {
+                                        viewModel.updateSettings {
+                                            it.copy(
+                                                themePreset = preset,
+                                                useCustomTheme = false,
+                                                useDynamicColor = false
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Visual 4-Card Smart Icon Style Picker
+                    item {
+                        SectionLabel(t("PHONG CÁCH ICON (SMART ENGINE)", "SMART ICON STYLE"))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)
+                        ) {
+                            SmartIconStyle.entries.forEach { style ->
+                                val selected = s.useThemeIcons && s.smartIconStyle == style
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                            else MaterialTheme.colorScheme.surface
+                                        )
+                                        .border(
+                                            width = if (selected) 1.6.dp else 0.8.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                        .clickable {
+                                            viewModel.updateSettings {
+                                                it.copy(useThemeIcons = true, smartIconStyle = style)
+                                            }
+                                        }
+                                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                when (style) {
+                                                    SmartIconStyle.GLASS -> MaterialTheme.colorScheme.surfaceVariant
+                                                    SmartIconStyle.MONOCHROME -> Color.Transparent
+                                                    SmartIconStyle.OUTLINE -> Color.Transparent
+                                                    SmartIconStyle.MATERIAL_YOU -> MaterialTheme.colorScheme.primary
+                                                }
+                                            )
+                                            .border(
+                                                width = if (style == SmartIconStyle.OUTLINE) 1.8.dp else if (style == SmartIconStyle.GLASS) 1.dp else 0.dp,
+                                                color = if (style == SmartIconStyle.OUTLINE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                shape = RoundedCornerShape(9.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = if (style == SmartIconStyle.MATERIAL_YOU) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = style.prettyName(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         SectionLabel(t("THEME STUDIO (TẠO & CHIA SẺ)", "THEME STUDIO"))
                         SettingsCardGroup {
@@ -378,6 +471,10 @@ fun SettingsScreen(
                         SettingsCardGroup {
                             ToggleRow(Icons.Outlined.Wallpaper, t("Dùng hình nền của Theme", "Use Theme Wallpaper"), s.useThemeWallpaper) { v ->
                                 viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow(Icons.Outlined.TextFields, t("Hiện chữ dưới icon màn hình chính", "Show Home App Labels"), s.showFavoriteLabels) { v ->
+                                viewModel.updateSettings { it.copy(showFavoriteLabels = v) }
                             }
                             HairlineDivider()
                             ToggleRow(Icons.Outlined.AutoAwesome, t("Biểu tượng Custom theo Theme", "Custom Theme Icons"), s.useThemeIcons) { v ->

@@ -241,6 +241,7 @@ class MainActivity : AppCompatActivity() {
                                     viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
                                 },
                                 onCycleFocusProfile = viewModel::cycleFocusProfile,
+                                onOpenRecents = { viewModel.navigateTo(LauncherDestination.RECENTS) },
                                 onOpenNotificationCenter = { showNotificationCenter = true },
                                 onDismissNotification = viewModel::dismissNotification
                             )
