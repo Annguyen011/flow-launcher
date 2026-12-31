@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -47,14 +48,39 @@ data class FlowExtendedColors(
     val isDark: Boolean
 )
 
+@Immutable
+data class ThemePreviewSpec(
+    val name: String,
+    val bg: Color,
+    val surface: Color,
+    val accent: Color,
+    val text: Color
+)
+
 val LocalFlowColors = staticCompositionLocalOf {
     FlowExtendedColors(
         wallpaperTextPrimary = Color.White,
-        wallpaperTextSecondary = Color(0xCCFFFFFF),
-        wallpaperScrim = Color(0x40000000),
-        panelSurface = Color(0xE6101216),
+        wallpaperTextSecondary = Color(0xE0F1F5F9),
+        wallpaperScrim = Color(0x45000000),
+        panelSurface = Color(0xF20D1016),
         isDark = true
     )
+}
+
+fun FlowThemePreset.previewSpec(): ThemePreviewSpec = when (this) {
+    FlowThemePreset.LUCIAN_LAB -> ThemePreviewSpec("Lucian Lab", Color(0xFF0A0C10), Color(0xFF151922), Color(0xFF90CAF9), Color(0xFFF8FAFC))
+    FlowThemePreset.PURE_BLACK -> ThemePreviewSpec("Pure AMOLED", Color(0xFF000000), Color(0xFF121214), Color(0xFF64B5F6), Color(0xFFFFFFFF))
+    FlowThemePreset.SNOW_WHITE -> ThemePreviewSpec("Snow White", Color(0xFFFAFAFC), Color(0xFFECEFF4), Color(0xFF2563EB), Color(0xFF0F172A))
+    FlowThemePreset.GRAPHITE -> ThemePreviewSpec("Graphite Pro", Color(0xFF14171D), Color(0xFF222732), Color(0xFF93C5FD), Color(0xFFF1F5F9))
+    FlowThemePreset.NORDIC -> ThemePreviewSpec("Nordic Frost", Color(0xFF161B24), Color(0xFF222A38), Color(0xFF88C0D0), Color(0xFFECEFF4))
+    FlowThemePreset.TOKYO_NIGHT -> ThemePreviewSpec("Tokyo Night", Color(0xFF111322), Color(0xFF1D2036), Color(0xFF9D7CD8), Color(0xFFF0F4FF))
+    FlowThemePreset.FOREST -> ThemePreviewSpec("Emerald Forest", Color(0xFF0B1612), Color(0xFF162922), Color(0xFF6EE7B7), Color(0xFFECFDF5))
+    FlowThemePreset.OCEAN -> ThemePreviewSpec("Deep Ocean", Color(0xFF091320), Color(0xFF13253B), Color(0xFF60C5FF), Color(0xFFF0F9FF))
+    FlowThemePreset.SUNSET_AMBER -> ThemePreviewSpec("Sunset Amber", Color(0xFF16110D), Color(0xFF271E17), Color(0xFFFFB74D), Color(0xFFFFF8EE))
+    FlowThemePreset.ROSE_VELVET -> ThemePreviewSpec("Rose Velvet", Color(0xFF180F14), Color(0xFF2B1A23), Color(0xFFF48FB1), Color(0xFFFFF1F6))
+    FlowThemePreset.CYBER_MINT -> ThemePreviewSpec("Cyber Mint", Color(0xFF09100F), Color(0xFF132220), Color(0xFF2DD4BF), Color(0xFFF0FDFA))
+    FlowThemePreset.PAPER_SEPIA -> ThemePreviewSpec("Paper Sepia", Color(0xFFF5EFE6), Color(0xFFE9DFD0), Color(0xFFB45309), Color(0xFF1F1A14))
+    FlowThemePreset.MATERIAL_YOU -> ThemePreviewSpec("Material You", Color(0xFF1A1C22), Color(0xFF2B2F3A), Color(0xFFA8C7FA), Color(0xFFF1F5F9))
 }
 
 fun IconShapeOption.toComposeShape(): Shape = when (this) {
@@ -70,6 +96,70 @@ fun FontFamilyOption.toComposeFontFamily(): FontFamily = when (this) {
     FontFamilyOption.MONOSPACE -> FontFamily.Monospace
 }
 
+private fun highContrastDarkScheme(
+    bg: Color,
+    surface: Color,
+    surfaceVariant: Color,
+    primary: Color,
+    secondary: Color,
+    text: Color = Color(0xFFF8FAFC),
+    textSecondary: Color = Color(0xFFCBD5E1),
+    outline: Color = Color(0xFF334155)
+): Pair<ColorScheme, FlowExtendedColors> {
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = Color(0xFF071019),
+        secondary = secondary,
+        onSecondary = Color(0xFF071019),
+        background = bg,
+        onBackground = text,
+        surface = surface,
+        onSurface = text,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = textSecondary,
+        outline = outline,
+        error = Color(0xFFF87171),
+        onError = Color(0xFF1F0909)
+    ) to FlowExtendedColors(
+        wallpaperTextPrimary = Color(0xFFFFFFFF),
+        wallpaperTextSecondary = Color(0xE6E2E8F0),
+        wallpaperScrim = bg.copy(alpha = 0.42f),
+        panelSurface = surface.copy(alpha = 0.96f),
+        isDark = true
+    )
+}
+
+private fun highContrastLightScheme(
+    bg: Color,
+    surface: Color,
+    surfaceVariant: Color,
+    primary: Color,
+    secondary: Color,
+    text: Color = Color(0xFF0F172A),
+    textSecondary: Color = Color(0xFF475569),
+    outline: Color = Color(0xFFCBD5E1)
+): Pair<ColorScheme, FlowExtendedColors> {
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = Color.White,
+        secondary = secondary,
+        onSecondary = Color.White,
+        background = bg,
+        onBackground = text,
+        surface = surface,
+        onSurface = text,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = textSecondary,
+        outline = outline
+    ) to FlowExtendedColors(
+        wallpaperTextPrimary = text,
+        wallpaperTextSecondary = textSecondary,
+        wallpaperScrim = bg.copy(alpha = 0.45f),
+        panelSurface = surface.copy(alpha = 0.96f),
+        isDark = false
+    )
+}
+
 fun buildColorScheme(
     preset: FlowThemePreset,
     accent: Color,
@@ -82,18 +172,18 @@ fun buildColorScheme(
         val scheme = if (isSystemDark) dynamicDark else dynamicLight
         val ext = if (isSystemDark) {
             FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFFF5F7FA),
-                wallpaperTextSecondary = Color(0xC0E2E8F0),
-                wallpaperScrim = Color(0x44000000),
-                panelSurface = scheme.surface.copy(alpha = 0.92f),
+                wallpaperTextPrimary = Color(0xFFFFFFFF),
+                wallpaperTextSecondary = Color(0xE0E2E8F0),
+                wallpaperScrim = Color(0x48000000),
+                panelSurface = scheme.surface.copy(alpha = 0.96f),
                 isDark = true
             )
         } else {
             FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFF111318),
-                wallpaperTextSecondary = Color(0xCC333842),
-                wallpaperScrim = Color(0x33FFFFFF),
-                panelSurface = scheme.surface.copy(alpha = 0.94f),
+                wallpaperTextPrimary = Color(0xFF0F172A),
+                wallpaperTextSecondary = Color(0xCC334155),
+                wallpaperScrim = Color(0x40FFFFFF),
+                panelSurface = scheme.surface.copy(alpha = 0.96f),
                 isDark = false
             )
         }
@@ -101,143 +191,143 @@ fun buildColorScheme(
     }
 
     return when (preset) {
-        FlowThemePreset.LUCIAN_LAB -> {
-            darkColorScheme(
-                primary = accent,
-                onPrimary = Color(0xFF090B0E),
-                secondary = Color(0xFF8E96A4),
-                background = Color(0xFF090A0C),
-                onBackground = Color(0xFFF4F5F7),
-                surface = Color(0xFF101216),
-                onSurface = Color(0xFFF4F5F7),
-                surfaceVariant = Color(0xFF171A20),
-                onSurfaceVariant = Color(0xFF9EA5B2),
-                outline = Color(0xFF262A33)
-            ) to FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFFF7F8FA),
-                wallpaperTextSecondary = Color(0xC8D8DEE9),
-                wallpaperScrim = Color(0x38090A0C),
-                panelSurface = Color(0xEB0B0D11),
-                isDark = true
-            )
-        }
+        FlowThemePreset.LUCIAN_LAB -> highContrastDarkScheme(
+            bg = Color(0xFF0A0C10),
+            surface = Color(0xFF12151C),
+            surfaceVariant = Color(0xFF1C212C),
+            primary = accent,
+            secondary = Color(0xFFB0BEC5),
+            text = Color(0xFFF8FAFC),
+            textSecondary = Color(0xFFCBD5E1),
+            outline = Color(0xFF2D3545)
+        )
 
-        FlowThemePreset.PURE_BLACK -> {
-            darkColorScheme(
-                primary = accent,
-                onPrimary = Color(0xFF001422),
-                secondary = accent.copy(alpha = 0.8f),
-                background = Color(0xFF000000),
-                onBackground = Color(0xFFF5F5F5),
-                surface = Color(0xFF0A0A0A),
-                onSurface = Color(0xFFF5F5F5),
-                surfaceVariant = Color(0xFF161618),
-                onSurfaceVariant = Color(0xFFB4B6BC),
-                outline = Color(0xFF2B2D33)
-            ) to FlowExtendedColors(
-                wallpaperTextPrimary = Color.White,
-                wallpaperTextSecondary = Color(0xCCECEFF4),
-                wallpaperScrim = Color(0x4D000000),
-                panelSurface = Color(0xF0050507),
-                isDark = true
-            )
-        }
+        FlowThemePreset.PURE_BLACK -> highContrastDarkScheme(
+            bg = Color(0xFF000000),
+            surface = Color(0xFF0D0D10),
+            surfaceVariant = Color(0xFF1A1B20),
+            primary = accent,
+            secondary = Color(0xFFB0B8C4),
+            text = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFFD1D5DB),
+            outline = Color(0xFF30323A)
+        )
 
-        FlowThemePreset.SNOW_WHITE -> {
-            lightColorScheme(
-                primary = accent,
-                onPrimary = Color.White,
-                secondary = Color(0xFF455A64),
-                background = Color(0xFFFAFAFA),
-                onBackground = Color(0xFF111318),
-                surface = Color(0xFFFFFFFF),
-                onSurface = Color(0xFF111318),
-                surfaceVariant = Color(0xFFF0F2F5),
-                onSurfaceVariant = Color(0xFF4E5563),
-                outline = Color(0xFFD5D9E0)
-            ) to FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFF101216),
-                wallpaperTextSecondary = Color(0xCC2E3440),
-                wallpaperScrim = Color(0x45FFFFFF),
-                panelSurface = Color(0xF2FAFAFC),
-                isDark = false
-            )
-        }
+        FlowThemePreset.SNOW_WHITE -> highContrastLightScheme(
+            bg = Color(0xFFFAFAFC),
+            surface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFFECEFF4),
+            primary = if (accent == Color(0xFFFFFFFF)) Color(0xFF2563EB) else accent,
+            secondary = Color(0xFF475569)
+        )
 
-        FlowThemePreset.GRAPHITE -> {
-            darkColorScheme(
-                primary = accent,
-                onPrimary = Color(0xFF0D1117),
-                secondary = Color(0xFF9AA4B2),
-                background = Color(0xFF14161A),
-                onBackground = Color(0xFFECEFF4),
-                surface = Color(0xFF1C1F24),
-                onSurface = Color(0xFFECEFF4),
-                surfaceVariant = Color(0xFF262A31),
-                onSurfaceVariant = Color(0xFFA7B0BE),
-                outline = Color(0xFF393F4A)
-            ) to FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFFF2F4F8),
-                wallpaperTextSecondary = Color(0xCCD2D8E2),
-                wallpaperScrim = Color(0x4414161A),
-                panelSurface = Color(0xF0181B20),
-                isDark = true
-            )
-        }
+        FlowThemePreset.GRAPHITE -> highContrastDarkScheme(
+            bg = Color(0xFF14171D),
+            surface = Color(0xFF1D212B),
+            surfaceVariant = Color(0xFF282E3C),
+            primary = accent,
+            secondary = Color(0xFFA8B3C5),
+            text = Color(0xFFF8FAFC),
+            textSecondary = Color(0xFFCBD5E1),
+            outline = Color(0xFF3E4656)
+        )
 
-        FlowThemePreset.FOREST -> {
-            darkColorScheme(
-                primary = Color(0xFF7FD1AE),
-                onPrimary = Color(0xFF072318),
-                secondary = Color(0xFFA3D9B1),
-                background = Color(0xFF0D1713),
-                onBackground = Color(0xFFE7F2EC),
-                surface = Color(0xFF13221C),
-                onSurface = Color(0xFFE7F2EC),
-                surfaceVariant = Color(0xFF1D3129),
-                onSurfaceVariant = Color(0xFFA5BDB1),
-                outline = Color(0xFF2F4A3E)
-            ) to FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFFEDF6F1),
-                wallpaperTextSecondary = Color(0xCCC4DDD0),
-                wallpaperScrim = Color(0x4A0A1611),
-                panelSurface = Color(0xF0111F19),
-                isDark = true
-            )
-        }
+        FlowThemePreset.NORDIC -> highContrastDarkScheme(
+            bg = Color(0xFF161B24),
+            surface = Color(0xFF1F2633),
+            surfaceVariant = Color(0xFF2A3344),
+            primary = Color(0xFF88C0D0),
+            secondary = Color(0xFF81A1C1),
+            text = Color(0xFFECEFF4),
+            textSecondary = Color(0xFFD8DEE9),
+            outline = Color(0xFF434C5E)
+        )
 
-        FlowThemePreset.OCEAN -> {
-            darkColorScheme(
-                primary = Color(0xFF6CC4FF),
-                onPrimary = Color(0xFF052033),
-                secondary = Color(0xFF8FB8DE),
-                background = Color(0xFF0B1420),
-                onBackground = Color(0xFFEBF2FA),
-                surface = Color(0xFF111E2E),
-                onSurface = Color(0xFFEBF2FA),
-                surfaceVariant = Color(0xFF1A2B40),
-                onSurfaceVariant = Color(0xFFA3B8CE),
-                outline = Color(0xFF2C425E)
-            ) to FlowExtendedColors(
-                wallpaperTextPrimary = Color(0xFFF0F6FC),
-                wallpaperTextSecondary = Color(0xCCC6D9EC),
-                wallpaperScrim = Color(0x4A09131F),
-                panelSurface = Color(0xF00F1B2A),
-                isDark = true
-            )
-        }
+        FlowThemePreset.TOKYO_NIGHT -> highContrastDarkScheme(
+            bg = Color(0xFF111322),
+            surface = Color(0xFF191C30),
+            surfaceVariant = Color(0xFF252A45),
+            primary = Color(0xFF9D7CD8),
+            secondary = Color(0xFF7DCFFF),
+            text = Color(0xFFF1F5FF),
+            textSecondary = Color(0xFFC8D3F5),
+            outline = Color(0xFF3B4261)
+        )
 
-        FlowThemePreset.MATERIAL_YOU -> {
-            // Fallback for API < 31
-            buildColorScheme(
-                preset = FlowThemePreset.GRAPHITE,
-                accent = accent,
-                useDynamic = false,
-                isSystemDark = isSystemDark,
-                dynamicDark = null,
-                dynamicLight = null
-            )
-        }
+        FlowThemePreset.FOREST -> highContrastDarkScheme(
+            bg = Color(0xFF0B1612),
+            surface = Color(0xFF12231D),
+            surfaceVariant = Color(0xFF1C352C),
+            primary = Color(0xFF6EE7B7),
+            secondary = Color(0xFFA7F3D0),
+            text = Color(0xFFECFDF5),
+            textSecondary = Color(0xFFC6E7D9),
+            outline = Color(0xFF2E5244)
+        )
+
+        FlowThemePreset.OCEAN -> highContrastDarkScheme(
+            bg = Color(0xFF091320),
+            surface = Color(0xFF102033),
+            surfaceVariant = Color(0xFF1A314D),
+            primary = Color(0xFF60C5FF),
+            secondary = Color(0xFF93C5FD),
+            text = Color(0xFFF0F9FF),
+            textSecondary = Color(0xFFCCE4F7),
+            outline = Color(0xFF2B4B6F)
+        )
+
+        FlowThemePreset.SUNSET_AMBER -> highContrastDarkScheme(
+            bg = Color(0xFF16110D),
+            surface = Color(0xFF211913),
+            surfaceVariant = Color(0xFF31251C),
+            primary = Color(0xFFFFB74D),
+            secondary = Color(0xFFFFCC80),
+            text = Color(0xFFFFF8EE),
+            textSecondary = Color(0xFFE5D2BC),
+            outline = Color(0xFF4D3B2C)
+        )
+
+        FlowThemePreset.ROSE_VELVET -> highContrastDarkScheme(
+            bg = Color(0xFF180F14),
+            surface = Color(0xFF24161E),
+            surfaceVariant = Color(0xFF36212D),
+            primary = Color(0xFFF48FB1),
+            secondary = Color(0xFFF8BBD0),
+            text = Color(0xFFFFF1F6),
+            textSecondary = Color(0xFFE8C6D4),
+            outline = Color(0xFF523344)
+        )
+
+        FlowThemePreset.CYBER_MINT -> highContrastDarkScheme(
+            bg = Color(0xFF09100F),
+            surface = Color(0xFF101C1B),
+            surfaceVariant = Color(0xFF192B29),
+            primary = Color(0xFF2DD4BF),
+            secondary = Color(0xFF5EEAD4),
+            text = Color(0xFFF0FDFA),
+            textSecondary = Color(0xFFC2E8E2),
+            outline = Color(0xFF284743)
+        )
+
+        FlowThemePreset.PAPER_SEPIA -> highContrastLightScheme(
+            bg = Color(0xFFF5EFE6),
+            surface = Color(0xFFFCF8F2),
+            surfaceVariant = Color(0xFFE9DFD0),
+            primary = Color(0xFFB45309),
+            secondary = Color(0xFF78350F),
+            text = Color(0xFF1F1A14),
+            textSecondary = Color(0xFF574A3D),
+            outline = Color(0xFFD6C7B2)
+        )
+
+        FlowThemePreset.MATERIAL_YOU -> buildColorScheme(
+            preset = FlowThemePreset.LUCIAN_LAB,
+            accent = accent,
+            useDynamic = false,
+            isSystemDark = isSystemDark,
+            dynamicDark = null,
+            dynamicLight = null
+        )
     }
 }
 
@@ -304,6 +394,9 @@ fun FlowLauncherTheme(
 ) {
     val context = LocalContext.current
     val accent = Color(settings.accentColorHex)
+    val isLightPreset = settings.themePreset == FlowThemePreset.SNOW_WHITE ||
+        settings.themePreset == FlowThemePreset.PAPER_SEPIA
+
     val dynamicDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         dynamicDarkColorScheme(context)
     } else null
@@ -315,23 +408,22 @@ fun FlowLauncherTheme(
         preset = settings.themePreset,
         accent = accent,
         useDynamic = settings.useDynamicColor,
-        isSystemDark = settings.themePreset != FlowThemePreset.SNOW_WHITE,
+        isSystemDark = !isLightPreset,
         dynamicDark = dynamicDark,
         dynamicLight = dynamicLight
     )
 
-    // Auto-adapt wallpaper text contrast if wallpaper is very light while using dark preset or vice versa
-    val adaptedExt = if (!wallpaperDark && settings.themePreset == FlowThemePreset.SNOW_WHITE) {
+    val adaptedExt = if (!wallpaperDark && isLightPreset) {
         baseExt.copy(
-            wallpaperTextPrimary = Color(0xFF101216),
-            wallpaperTextSecondary = Color(0xCC2E3440),
-            wallpaperScrim = Color.White.copy(alpha = settings.wallpaperScrimAlpha.coerceIn(0f, 0.7f))
+            wallpaperTextPrimary = colorScheme.onBackground,
+            wallpaperTextSecondary = colorScheme.onSurfaceVariant,
+            wallpaperScrim = colorScheme.background.copy(alpha = settings.wallpaperScrimAlpha.coerceIn(0.15f, 0.7f))
         )
     } else {
         baseExt.copy(
-            wallpaperTextPrimary = Color.White,
-            wallpaperTextSecondary = Color(0xD8FFFFFF),
-            wallpaperScrim = Color.Black.copy(alpha = settings.wallpaperScrimAlpha.coerceIn(0f, 0.75f))
+            wallpaperTextPrimary = Color(0xFFFFFFFF),
+            wallpaperTextSecondary = Color(0xE6F1F5F9),
+            wallpaperScrim = Color.Black.copy(alpha = settings.wallpaperScrimAlpha.coerceIn(0.2f, 0.75f))
         )
     }
 
@@ -340,10 +432,14 @@ fun FlowLauncherTheme(
         scale = settings.fontScale
     )
 
-    CompositionLocalProvider(LocalFlowColors provides adaptedExt) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = typography,
+    // Provide BOTH LocalFlowColors AND LocalContentColor so every Text/Icon is crisp & legible in dark themes!
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = typography
+    ) {
+        CompositionLocalProvider(
+            LocalFlowColors provides adaptedExt,
+            LocalContentColor provides colorScheme.onBackground,
             content = content
         )
     }

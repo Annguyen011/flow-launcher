@@ -57,6 +57,7 @@ import com.flow.launcher.BuildConfig
 import com.flow.launcher.R
 import com.flow.launcher.core.common.VietnameseTextUtils
 import com.flow.launcher.core.designsystem.FlowSpacing
+import com.flow.launcher.core.designsystem.previewSpec
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.ClockStyleOption
@@ -150,13 +151,39 @@ fun SettingsScreen(
                         }
                     }
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(FlowSpacing.sm)
+                    ) {
                         FlowThemePreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = s.themePreset == preset,
-                                onClick = { viewModel.updateSettings { it.copy(themePreset = preset) } },
-                                label = { Text(preset.name.replace('_', ' ')) }
-                            )
+                            val spec = preset.previewSpec()
+                            val selected = s.themePreset == preset
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(spec.bg)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) spec.accent else spec.surface,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { viewModel.updateSettings { it.copy(themePreset = preset) } }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(spec.accent)
+                                )
+                                Text(
+                                    text = spec.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = spec.text
+                                )
+                            }
                         }
                     }
 

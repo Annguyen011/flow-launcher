@@ -8,8 +8,14 @@ enum class FlowThemePreset {
     PURE_BLACK,
     SNOW_WHITE,
     GRAPHITE,
+    NORDIC,
+    TOKYO_NIGHT,
     FOREST,
     OCEAN,
+    SUNSET_AMBER,
+    ROSE_VELVET,
+    CYBER_MINT,
+    PAPER_SEPIA,
     MATERIAL_YOU
 }
 
