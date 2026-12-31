@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -30,9 +31,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,9 +72,11 @@ fun AppListScreen(
     val settings = state.settings
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    val estimatedRowHeightPx = remember(settings.iconSizeDp, settings.appSpacingDp, density) {
-        with(density) { (settings.iconSizeDp + settings.appSpacingDp + 16).coerceAtLeast(48).dp.toPx() }
-    }
+    val headerHeightDp = 32.dp
+    val appRowHeightDp = (settings.iconSizeDp + settings.appSpacingDp + 12).coerceAtLeast(52).dp
+    val headerHeightPx = with(density) { headerHeightDp.toPx() }
+    val appRowHeightPx = with(density) { appRowHeightDp.toPx() }
+    var viewportHeightPx by remember { mutableFloatStateOf(1f) }
 
     val (rows, letterToIndex, availableLetters) = remember(state.visibleApps, settings.appSortOrder) {
         if (settings.appSortOrder == AppSortOrder.FREQUENCY) {
@@ -93,6 +99,22 @@ fun AppListScreen(
             Triple(result, indexMap, sortedKeys)
         }
     }
+
+    // Exact cumulative pixel height table for monotonic, zero-jitter slow dragging
+    val cumulativeTopsPx = remember(rows, headerHeightPx, appRowHeightPx) {
+        FloatArray(rows.size + 1).also { arr ->
+            var acc = 0f
+            for (i in rows.indices) {
+                arr[i] = acc
+                acc += when (rows[i]) {
+                    is AppListRow.Header -> headerHeightPx
+                    is AppListRow.Entry -> appRowHeightPx
+                }
+            }
+            arr[rows.size] = acc
+        }
+    }
+    val totalContentHeightPx = cumulativeTopsPx[rows.size]
 
     LaunchedEffect(initialLetter, letterToIndex) {
         if (initialLetter != null) {
@@ -152,9 +174,10 @@ fun AppListScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .onSizeChanged { viewportHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                         .padding(
-                            start = if (!scrubberOnRight && availableLetters.isNotEmpty()) 34.dp else 0.dp,
-                            end = if (scrubberOnRight && availableLetters.isNotEmpty()) 34.dp else 0.dp
+                            start = if (!scrubberOnRight && availableLetters.isNotEmpty()) 36.dp else 0.dp,
+                            end = if (scrubberOnRight && availableLetters.isNotEmpty()) 36.dp else 0.dp
                         ),
                     contentPadding = PaddingValues(bottom = FlowSpacing.xxl)
                 ) {
@@ -175,17 +198,19 @@ fun AppListScreen(
                     ) { row ->
                         when (row) {
                             is AppListRow.Header -> {
-                                Text(
-                                    text = row.letter.toString(),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(
-                                        start = FlowSpacing.lg,
-                                        end = FlowSpacing.lg,
-                                        top = FlowSpacing.md,
-                                        bottom = FlowSpacing.xs
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(headerHeightDp)
+                                        .padding(horizontal = FlowSpacing.lg),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    Text(
+                                        text = row.letter.toString(),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
                                     )
-                                )
+                                }
                             }
                             is AppListRow.Entry -> {
                                 AppRowItem(
@@ -195,7 +220,8 @@ fun AppListScreen(
                                     notifications = state.notificationsByPackage[row.app.packageName].orEmpty(),
                                     onClick = { onAppClick(row.app) },
                                     onLongClick = { onAppLongClick(row.app) },
-                                    onWallpaper = false
+                                    onWallpaper = false,
+                                    modifier = Modifier.height(appRowHeightDp)
                                 )
                             }
                         }
@@ -220,18 +246,23 @@ fun AppListScreen(
                         isOnRight = scrubberOnRight,
                         activeLetterOverride = currentVisibleLetter,
                         scrollProgress = {
-                            val total = rows.size
-                            val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-                            val maxIdx = (total - visible).coerceAtLeast(1)
-                            (listState.firstVisibleItemIndex.toFloat() / maxIdx).coerceIn(0f, 1f)
+                            val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
+                            val firstIdx = listState.firstVisibleItemIndex.coerceIn(0, rows.lastIndex)
+                            val currentPx = cumulativeTopsPx[firstIdx] + listState.firstVisibleItemScrollOffset
+                            (currentPx / scrollable).coerceIn(0f, 1f)
                         },
                         onFractionChanged = { fraction ->
-                            val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-                            val maxScrollable = (rows.size - visible).coerceAtLeast(0)
-                            val exact = fraction * maxScrollable
-                            val targetIdx = exact.toInt().coerceIn(0, maxScrollable)
-                            val offsetPx = ((exact - targetIdx) * estimatedRowHeightPx).toInt()
-                            listState.requestScrollToItem(targetIdx, offsetPx)
+                            val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(0f)
+                            val targetPx = (fraction * scrollable).coerceIn(0f, scrollable)
+                            // Binary search exact row index in O(log N) — strictly monotonic, zero oscillation!
+                            var lo = 0
+                            var hi = rows.lastIndex
+                            while (lo < hi) {
+                                val mid = (lo + hi + 1) ushr 1
+                                if (cumulativeTopsPx[mid] <= targetPx) lo = mid else hi = mid - 1
+                            }
+                            val offsetPx = (targetPx - cumulativeTopsPx[lo]).toInt().coerceAtLeast(0)
+                            listState.requestScrollToItem(lo, offsetPx)
                         },
                         onLetterSelected = { ch ->
                             val idx = letterToIndex[ch]
