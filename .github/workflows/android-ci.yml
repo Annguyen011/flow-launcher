@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build-test-lint:
@@ -36,14 +37,44 @@ jobs:
       - name: Run Android Lint Quality Gate
         run: ./gradlew lint --no-daemon
 
-      - name: Build Unsigned Release APK & App Bundle
+      - name: Decode Release Keystore (Push / Dispatch only)
+        id: signing
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_B64: ${{ secrets.FLOW_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/flow-release.keystore"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Release APK & App Bundle
+        env:
+          FLOW_KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && format('{0}/flow-release.keystore', runner.temp) || '' }}
+          FLOW_KEYSTORE_PASSWORD: ${{ secrets.FLOW_KEYSTORE_PASSWORD }}
+          FLOW_KEY_ALIAS: ${{ secrets.FLOW_KEY_ALIAS }}
+          FLOW_KEY_PASSWORD: ${{ secrets.FLOW_KEY_PASSWORD }}
         run: ./gradlew assembleRelease bundleRelease --no-daemon
 
-      - name: Generate SHA-256 Checksums
+      - name: Verify Signed Release APK with apksigner
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/flow-release.keystore"
+
+      - name: Package Artifacts & Generate SHA-256 Checksums
         run: |
           mkdir -p artifacts
           cp app/build/outputs/apk/debug/app-debug.apk artifacts/FlowLauncher-debug.apk
-          if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk artifacts/FlowLauncher-release-signed.apk
+          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
             cp app/build/outputs/apk/release/app-release-unsigned.apk artifacts/FlowLauncher-release-unsigned.apk
           fi
           if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
