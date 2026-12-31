@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +118,14 @@ fun SettingsScreen(
 ) {
     val s = state.settings
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val isVi = when (s.language) {
+        AppLanguageOption.VIETNAMESE -> true
+        AppLanguageOption.ENGLISH -> false
+        AppLanguageOption.SYSTEM -> config.locales[0]?.language?.equals("vi", ignoreCase = true) == true
+    }
+    fun t(vi: String, en: String): String = if (isVi) vi else en
+
     var currentPage by remember { mutableStateOf(SettingsPage.HUB) }
     var activePicker by remember { mutableStateOf<PickerSheetState?>(null) }
     var showCityDialog by remember { mutableStateOf(false) }
@@ -236,22 +246,37 @@ fun SettingsScreen(
                         SettingsCardGroup(modifier = Modifier.padding(horizontal = FlowSpacing.lg)) {
                             HubNavRow(
                                 icon = Icons.Outlined.TouchApp,
-                                title = stringResource(R.string.cat_gestures),
-                                value = s.swipeUpAction.prettyName(),
+                                title = t("Cử chỉ", "Gestures"),
+                                value = s.swipeUpAction.prettyName(isVi),
                                 onClick = { currentPage = SettingsPage.GESTURES }
                             )
                             HairlineDivider()
                             HubNavRow(
                                 icon = Icons.Outlined.Notifications,
-                                title = "${stringResource(R.string.cat_notifications)} & Focus",
-                                value = if (s.focusModeEnabled) "Focus On" else "Normal",
+                                title = t("Thông báo & Tập trung", "Notifications & Focus"),
+                                value = if (s.focusModeEnabled) t("Đang tập trung", "Focus On") else t("Bình thường", "Normal"),
                                 onClick = { currentPage = SettingsPage.NOTIFICATIONS_WELLBEING }
                             )
                             HairlineDivider()
                             HubNavRow(
+                                icon = Icons.Outlined.Language,
+                                title = t("Ngôn ngữ", "Language"),
+                                value = s.language.prettyName(isVi),
+                                onClick = {
+                                    activePicker = PickerSheetState(
+                                        title = t("Chọn ngôn ngữ", "Choose Language"),
+                                        selectedLabel = s.language.prettyName(isVi),
+                                        options = AppLanguageOption.entries.map { opt ->
+                                            opt.prettyName(isVi) to { viewModel.setLanguage(opt) }
+                                        }
+                                    )
+                                }
+                            )
+                            HairlineDivider()
+                            HubNavRow(
                                 icon = Icons.Outlined.Settings,
-                                title = "${stringResource(R.string.cat_language)} & ${stringResource(R.string.cat_backup)}",
-                                value = s.language.prettyName(),
+                                title = t("Sao lưu & Hệ thống", "Backup & System"),
+                                value = if (state.isDefaultLauncher) t("Mặc định ✓", "Default ✓") else t("Cài đặt", "Setup"),
                                 onClick = { currentPage = SettingsPage.SYSTEM_BACKUP }
                             )
                         }
@@ -266,26 +291,26 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SectionLabel("WALLPAPER & ICONS")
+                        SectionLabel(t("HÌNH NỀN & BIỂU TƯỢNG", "WALLPAPER & ICONS"))
                         SettingsCardGroup {
-                            ToggleRow("Use Theme Wallpaper", s.useThemeWallpaper) { v ->
+                            ToggleRow(t("Dùng hình nền của Theme", "Use Theme Wallpaper"), s.useThemeWallpaper) { v ->
                                 viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
                             }
                             HairlineDivider()
-                            ToggleRow("Custom Theme Icons", s.useThemeIcons) { v ->
+                            ToggleRow(t("Biểu tượng Custom theo Theme", "Custom Theme Icons"), s.useThemeIcons) { v ->
                                 viewModel.updateSettings { it.copy(useThemeIcons = v) }
                             }
                             HairlineDivider()
-                            ActionRow("Set as System Wallpaper", "Apply") {
+                            ActionRow(t("Đặt làm hình nền hệ thống", "Set as System Wallpaper"), t("Áp dụng", "Apply")) {
                                 runCatching {
                                     WallpaperManager.getInstance(context).setResource(s.themePreset.wallpaperResId())
-                                    Toast.makeText(context, "Wallpaper applied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, t("Đã cập nhật hình nền", "Wallpaper applied"), Toast.LENGTH_SHORT).show()
                                 }
                             }
                             HairlineDivider()
-                            PickerRow("Icon Shape", s.iconShape.prettyName()) {
+                            PickerRow(t("Hình dáng biểu tượng", "Icon Shape"), s.iconShape.prettyName()) {
                                 activePicker = PickerSheetState(
-                                    title = "Icon Shape",
+                                    title = t("Hình dáng biểu tượng", "Icon Shape"),
                                     selectedLabel = s.iconShape.prettyName(),
                                     options = IconShapeOption.entries.map { opt ->
                                         opt.prettyName() to { viewModel.updateSettings { it.copy(iconShape = opt) } }
@@ -608,40 +633,40 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SectionLabel("HOME GESTURES")
+                        SectionLabel(t("CỬ CHỈ MÀN HÌNH CHÍNH", "HOME GESTURES"))
                         SettingsCardGroup {
-                            GesturePickerRow("Swipe Up", s.swipeUpAction) {
-                                activePicker = gesturePicker("Swipe Up", s.swipeUpAction) { a ->
+                            GesturePickerRow(t("Vuốt lên", "Swipe Up"), s.swipeUpAction, isVi) {
+                                activePicker = gesturePicker(t("Vuốt lên", "Swipe Up"), s.swipeUpAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeUpAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow("Swipe Down", s.swipeDownAction) {
-                                activePicker = gesturePicker("Swipe Down", s.swipeDownAction) { a ->
+                            GesturePickerRow(t("Vuốt xuống", "Swipe Down"), s.swipeDownAction, isVi) {
+                                activePicker = gesturePicker(t("Vuốt xuống", "Swipe Down"), s.swipeDownAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeDownAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow("Swipe Left", s.swipeLeftAction) {
-                                activePicker = gesturePicker("Swipe Left", s.swipeLeftAction) { a ->
+                            GesturePickerRow(t("Vuốt trái", "Swipe Left"), s.swipeLeftAction, isVi) {
+                                activePicker = gesturePicker(t("Vuốt trái", "Swipe Left"), s.swipeLeftAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeLeftAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow("Swipe Right", s.swipeRightAction) {
-                                activePicker = gesturePicker("Swipe Right", s.swipeRightAction) { a ->
+                            GesturePickerRow(t("Vuốt phải", "Swipe Right"), s.swipeRightAction, isVi) {
+                                activePicker = gesturePicker(t("Vuốt phải", "Swipe Right"), s.swipeRightAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(swipeRightAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow("Double Tap", s.doubleTapAction) {
-                                activePicker = gesturePicker("Double Tap", s.doubleTapAction) { a ->
+                            GesturePickerRow(t("Chạm 2 lần", "Double Tap"), s.doubleTapAction, isVi) {
+                                activePicker = gesturePicker(t("Chạm 2 lần", "Double Tap"), s.doubleTapAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(doubleTapAction = a) }
                                 }
                             }
                             HairlineDivider()
-                            GesturePickerRow("Long Press Home", s.longPressHomeAction) {
-                                activePicker = gesturePicker("Long Press Home", s.longPressHomeAction) { a ->
+                            GesturePickerRow(t("Nhấn giữ màn hình", "Long Press Home"), s.longPressHomeAction, isVi) {
+                                activePicker = gesturePicker(t("Nhấn giữ màn hình", "Long Press Home"), s.longPressHomeAction, isVi) { a ->
                                     viewModel.updateSettings { it.copy(longPressHomeAction = a) }
                                 }
                             }
@@ -735,27 +760,27 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SectionLabel("GENERAL")
+                        SectionLabel(t("CHUNG", "GENERAL"))
                         SettingsCardGroup {
-                            PickerRow("Language", s.language.prettyName()) {
+                            PickerRow(t("Ngôn ngữ", "Language"), s.language.prettyName(isVi)) {
                                 activePicker = PickerSheetState(
-                                    title = "Language",
-                                    selectedLabel = s.language.prettyName(),
+                                    title = t("Chọn ngôn ngữ", "Choose Language"),
+                                    selectedLabel = s.language.prettyName(isVi),
                                     options = AppLanguageOption.entries.map { opt ->
-                                        opt.prettyName() to { viewModel.setLanguage(opt) }
+                                        opt.prettyName(isVi) to { viewModel.setLanguage(opt) }
                                     }
                                 )
                             }
                             HairlineDivider()
                             ActionRow(
-                                title = "Default Home App",
-                                value = if (state.isDefaultLauncher) "Active" else "Set Default"
+                                title = t("Launcher mặc định", "Default Home App"),
+                                value = if (state.isDefaultLauncher) t("Đang bật", "Active") else t("Thiết lập", "Set Default")
                             ) { viewModel.requestDefaultLauncher() }
                             HairlineDivider()
-                            ActionRow("Clear Icon Cache", "Clean") {
+                            ActionRow(t("Dọn bộ nhớ đệm icon", "Clear Icon Cache"), t("Dọn", "Clean")) {
                                 viewModel.iconCache.clear()
                                 viewModel.refreshEnvironmentState()
-                                Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, t("Đã dọn bộ nhớ đệm", "Cache cleared"), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -834,11 +859,12 @@ fun SettingsScreen(
 private fun gesturePicker(
     title: String,
     current: GestureAction,
+    isVi: Boolean,
     onSelect: (GestureAction) -> Unit
 ): PickerSheetState = PickerSheetState(
     title = title,
-    selectedLabel = current.prettyName(),
-    options = GestureAction.entries.map { act -> act.prettyName() to { onSelect(act) } }
+    selectedLabel = current.prettyName(isVi),
+    options = GestureAction.entries.map { act -> act.prettyName(isVi) to { onSelect(act) } }
 )
 
 @Composable
@@ -926,8 +952,8 @@ private fun PickerRow(title: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GesturePickerRow(title: String, action: GestureAction, onClick: () -> Unit) {
-    PickerRow(title = title, value = action.prettyName(), onClick = onClick)
+private fun GesturePickerRow(title: String, action: GestureAction, isVi: Boolean, onClick: () -> Unit) {
+    PickerRow(title = title, value = action.prettyName(isVi), onClick = onClick)
 }
 
 @Composable
@@ -1057,20 +1083,20 @@ private fun AppSortOrder.prettyName(): String = when (this) {
     AppSortOrder.FREQUENCY -> "Most Used"
 }
 
-private fun AppLanguageOption.prettyName(): String = when (this) {
-    AppLanguageOption.SYSTEM -> "System"
+private fun AppLanguageOption.prettyName(isVi: Boolean = false): String = when (this) {
+    AppLanguageOption.SYSTEM -> if (isVi) "Theo hệ thống" else "System"
     AppLanguageOption.VIETNAMESE -> "Tiếng Việt"
     AppLanguageOption.ENGLISH -> "English"
 }
 
-private fun GestureAction.prettyName(): String = when (this) {
-    GestureAction.NONE -> "None"
-    GestureAction.OPEN_RECENTS -> "Recent Apps"
-    GestureAction.OPEN_SEARCH -> "Search"
-    GestureAction.OPEN_APP_LIST -> "All Apps"
-    GestureAction.OPEN_QUICK_PANEL -> "Quick Panel"
-    GestureAction.OPEN_SETTINGS -> "Settings"
-    GestureAction.EXPAND_NOTIFICATIONS -> "Notifications"
-    GestureAction.LOCK_SCREEN -> "Lock Screen"
-    GestureAction.TOGGLE_FOCUS_MODE -> "Focus Mode"
+private fun GestureAction.prettyName(isVi: Boolean = false): String = when (this) {
+    GestureAction.NONE -> if (isVi) "Không" else "None"
+    GestureAction.OPEN_RECENTS -> if (isVi) "Ứng dụng gần đây" else "Recent Apps"
+    GestureAction.OPEN_SEARCH -> if (isVi) "Tìm kiếm" else "Search"
+    GestureAction.OPEN_APP_LIST -> if (isVi) "Tất cả ứng dụng" else "All Apps"
+    GestureAction.OPEN_QUICK_PANEL -> if (isVi) "Bảng truy cập nhanh" else "Quick Panel"
+    GestureAction.OPEN_SETTINGS -> if (isVi) "Cài đặt" else "Settings"
+    GestureAction.EXPAND_NOTIFICATIONS -> if (isVi) "Mở thanh thông báo" else "Notifications"
+    GestureAction.LOCK_SCREEN -> if (isVi) "Khóa màn hình" else "Lock Screen"
+    GestureAction.TOGGLE_FOCUS_MODE -> if (isVi) "Chế độ tập trung" else "Focus Mode"
 }
