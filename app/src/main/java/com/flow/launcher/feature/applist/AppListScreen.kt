@@ -70,7 +70,6 @@ fun AppListScreen(
     val flowColors = LocalFlowColors.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var scrubbingLetter by remember { mutableStateOf<Char?>(null) }
 
     val (rows, letterToIndex, availableLetters) = remember(state.visibleApps, settings.appSortOrder) {
         if (settings.appSortOrder == AppSortOrder.FREQUENCY) {
@@ -200,23 +199,16 @@ fun AppListScreen(
                         availableLetters = availableLetters,
                         hapticEnabled = settings.hapticFeedback,
                         sensitivity = settings.alphabetSensitivity,
+                        isOnRight = scrubberOnRight,
                         onLetterSelected = { ch ->
                             val idx = letterToIndex[ch]
                             if (idx != null) {
                                 scope.launch { listState.scrollToItem(idx) }
                             }
                         },
-                        onScrubActiveChanged = { scrubbingLetter = it },
                         modifier = Modifier
                             .align(if (scrubberOnRight) Alignment.CenterEnd else Alignment.CenterStart)
                             .fillMaxHeight(0.86f)
-                    )
-                }
-
-                scrubbingLetter?.let { ch ->
-                    AlphabetBubbleOverlay(
-                        letter = ch,
-                        modifier = Modifier.align(Alignment.Center)
                     )
                 }
             }

@@ -60,7 +60,6 @@ import com.flow.launcher.core.preferences.HomeAlignmentOption
 import com.flow.launcher.data.widgets.WidgetHostManager
 import com.flow.launcher.domain.model.AppItem
 import com.flow.launcher.domain.model.FolderModel
-import com.flow.launcher.feature.applist.AlphabetBubbleOverlay
 import com.flow.launcher.feature.applist.AlphabetScrubber
 import com.flow.launcher.feature.home.components.AppRowItem
 import com.flow.launcher.feature.widgets.AppWidgetStackView
@@ -95,7 +94,6 @@ fun HomeScreen(
 ) {
     val settings = state.settings
     val flowColors = LocalFlowColors.current
-    var scrubbingLetter by remember { mutableStateOf<Char?>(null) }
 
     val availableLetters = remember(state.visibleApps) {
         state.visibleApps.map { it.alphabetBucket }.distinct().sortedWith(
@@ -419,26 +417,19 @@ fun HomeScreen(
             }
         }
 
-        // Edge Alphabet Scrubber directly accessible from Home!
+        // Edge Alphabet Scrubber with thumb-tracking teardrop indicator directly accessible from Home
         if (settings.showAlphabetScrollbar) {
             AlphabetScrubber(
                 availableLetters = availableLetters,
                 hapticEnabled = settings.hapticFeedback,
                 sensitivity = settings.alphabetSensitivity,
+                isOnRight = scrubberOnRight,
                 onLetterSelected = { letter ->
                     onOpenAppListAtLetter(letter)
                 },
-                onScrubActiveChanged = { scrubbingLetter = it },
                 modifier = Modifier
                     .align(if (scrubberOnRight) Alignment.CenterEnd else Alignment.CenterStart)
                     .fillMaxHeight(0.76f)
-            )
-        }
-
-        scrubbingLetter?.let { ch ->
-            AlphabetBubbleOverlay(
-                letter = ch,
-                modifier = Modifier.align(Alignment.Center)
             )
         }
     }
