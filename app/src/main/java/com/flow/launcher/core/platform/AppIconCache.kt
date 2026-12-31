@@ -49,9 +49,10 @@ data class IconPackInfo(
 class AppIconCache @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    // 240 icons at 72x72 ARGB_8888 = ~4.8MB max: fits every installed app in RAM for 0ms scroll jank
+    // 240 icons at 64x64 ARGB_8888 = ~3.8MB max: fits every installed app in RAM for 0ms scroll jank
     private val maxEntries = 240
-    private val cache = object : LruCache<String, ImageBitmap>(maxEntries) {}
+    private val bitmapCache = object : LruCache<String, Bitmap>(maxEntries) {}
+    private val composeCache = object : LruCache<String, ImageBitmap>(maxEntries) {}
     // Limit parallel icon decoding to 2 threads so background preload never starves UI/RenderThread
     private val iconDispatcher = Dispatchers.IO.limitedParallelism(2)
 
@@ -73,12 +74,14 @@ class AppIconCache @Inject constructor(
     @Volatile
     private var useThemeIcons: Boolean = true
 
-    fun getCached(key: String): ImageBitmap? = cache.get(key)
+    fun getCached(key: String): ImageBitmap? = composeCache.get(key)
+
+    fun getCachedBitmap(key: String): Bitmap? = bitmapCache.get(key)
 
     fun setIconShape(shape: IconShapeOption) {
         if (activeIconShape != shape) {
             activeIconShape = shape
-            cache.evictAll()
+            clear()
         }
     }
 
@@ -86,18 +89,19 @@ class AppIconCache @Inject constructor(
         if (activeThemePreset != preset || useThemeIcons != enabled) {
             activeThemePreset = preset
             useThemeIcons = enabled
-            cache.evictAll()
+            clear()
         }
     }
 
     fun clear() {
-        cache.evictAll()
+        bitmapCache.evictAll()
+        composeCache.evictAll()
     }
 
     suspend fun setIconPack(packageName: String) = withContext(Dispatchers.IO) {
         if (activeIconPackPackage == packageName) return@withContext
         activeIconPackPackage = packageName
-        cache.evictAll()
+        clear()
         if (packageName.isBlank()) {
             iconPackMap = emptyMap()
             iconPackResources = null
@@ -135,29 +139,49 @@ class AppIconCache @Inject constructor(
         seen.values.sortedBy { it.label.lowercase() }
     }
 
+    suspend fun loadBitmap(
+        cacheKey: String,
+        componentName: ComponentName,
+        userHandle: UserHandle,
+        customIconPackage: String? = null,
+        customIconDrawable: String? = null,
+        targetSizePx: Int = 64
+    ): Bitmap? {
+        bitmapCache.get(cacheKey)?.let { return it }
+
+        return withContext(iconDispatcher) {
+            bitmapCache.get(cacheKey)?.let { return@withContext it }
+
+            val drawable: Drawable? = loadCustomDrawable(customIconPackage, customIconDrawable)
+                ?: loadFromActiveIconPack(componentName)
+                ?: loadFromLauncherApps(componentName, userHandle)
+
+            val bmp = drawable?.let { drawableToBitmap(it, targetSizePx) }
+            if (bmp != null) {
+                bitmapCache.put(cacheKey, bmp)
+                composeCache.put(cacheKey, bmp.asImageBitmap())
+            }
+            bmp
+        }
+    }
+
     suspend fun loadIcon(
         cacheKey: String,
         componentName: ComponentName,
         userHandle: UserHandle,
         customIconPackage: String? = null,
         customIconDrawable: String? = null,
-        targetSizePx: Int = 72
+        targetSizePx: Int = 64
     ): ImageBitmap? {
-        cache.get(cacheKey)?.let { return it }
-
-        return withContext(iconDispatcher) {
-            cache.get(cacheKey)?.let { return@withContext it }
-
-            val drawable: Drawable? = loadCustomDrawable(customIconPackage, customIconDrawable)
-                ?: loadFromActiveIconPack(componentName)
-                ?: loadFromLauncherApps(componentName, userHandle)
-
-            val bitmap = drawable?.let { drawableToBitmap(it, targetSizePx) }?.asImageBitmap()
-            if (bitmap != null) {
-                cache.put(cacheKey, bitmap)
-            }
-            bitmap
-        }
+        composeCache.get(cacheKey)?.let { return it }
+        return loadBitmap(
+            cacheKey = cacheKey,
+            componentName = componentName,
+            userHandle = userHandle,
+            customIconPackage = customIconPackage,
+            customIconDrawable = customIconDrawable,
+            targetSizePx = targetSizePx
+        )?.asImageBitmap()
     }
 
     private fun loadCustomDrawable(pkg: String?, drawableName: String?): Drawable? {
@@ -348,6 +372,7 @@ class AppIconCache @Inject constructor(
                 colorFilter = PorterDuffColorFilter(palette.glyphTint, PorterDuff.Mode.SRC_IN)
             }
             canvas.drawBitmap(glyphBmp, 0f, 0f, tintPaint)
+            glyphBmp.recycle()
         } else {
             val fgDrawable: Drawable = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
                 drawable.foreground
@@ -389,6 +414,7 @@ class AppIconCache @Inject constructor(
                 colorFilter = ColorMatrixColorFilter(cm)
             }
             canvas.drawBitmap(fgBmp, 0f, 0f, glyphPaint)
+            fgBmp.recycle()
         }
         canvas.restoreToCount(save)
 
