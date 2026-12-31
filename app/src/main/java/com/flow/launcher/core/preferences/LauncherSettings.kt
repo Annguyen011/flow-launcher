@@ -250,6 +250,9 @@ data class LauncherSettings(
     val focusProfiles: Map<FocusProfileMode, FocusProfileConfig> = defaultFocusProfiles(),
     val showUsageReminders: Boolean = true,
 
+    // Stealth Hidden Vault (salted SHA-256 hash only; NEVER exported in JSON backups)
+    val hiddenVaultPinHash: String = "",
+
     // Language & Onboarding
     val language: AppLanguageOption = AppLanguageOption.SYSTEM,
     val onboardingCompleted: Boolean = false

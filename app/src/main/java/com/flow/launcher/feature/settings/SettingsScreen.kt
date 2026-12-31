@@ -101,6 +101,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -186,6 +188,9 @@ fun SettingsScreen(
     var activePicker by remember { mutableStateOf<PickerSheetState?>(null) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showFocusProfileEditor by remember { mutableStateOf(false) }
+    var showStealthVault by remember { mutableStateOf(false) }
+    var secretVersionTapCount by remember { mutableIntStateOf(0) }
+    var lastSecretTapMs by remember { mutableLongStateOf(0L) }
     var showCityDialog by remember { mutableStateOf(false) }
     var cityInput by remember { mutableStateOf(s.weatherCity) }
 
@@ -872,21 +877,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-
-                    val hiddenApps = state.allApps.filter { it.isHidden }
-                    if (hiddenApps.isNotEmpty()) {
-                        item {
-                            SectionLabel("${t("ỨNG DỤNG ĐÃ ẨN", "HIDDEN APPS")} (${hiddenApps.size})")
-                            SettingsCardGroup {
-                                hiddenApps.forEachIndexed { idx, app ->
-                                    if (idx > 0) HairlineDivider()
-                                    ActionRow(Icons.Outlined.VisibilityOff, app.displayLabel, t("Hiện lại", "Show")) {
-                                        viewModel.setAppHidden(app, false)
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -1115,11 +1105,29 @@ fun SettingsScreen(
                     }
 
                     item {
+                        // Secret Stealth Vault entry: 7 rapid taps on the innocent version footer (no ripple/hint!)
                         Text(
                             text = "Flow Launcher v${BuildConfig.VERSION_NAME} · Offline-first · Zero ads & trackers",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = FlowSpacing.sm)
+                            modifier = Modifier
+                                .padding(horizontal = FlowSpacing.sm, vertical = FlowSpacing.xs)
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSecretTapMs > 1_800L) {
+                                        secretVersionTapCount = 1
+                                    } else {
+                                        secretVersionTapCount++
+                                    }
+                                    lastSecretTapMs = now
+                                    if (secretVersionTapCount >= 7) {
+                                        secretVersionTapCount = 0
+                                        showStealthVault = true
+                                    }
+                                }
                         )
                     }
                 }
@@ -1157,6 +1165,20 @@ fun SettingsScreen(
             isVi = isVi,
             onSave = { mode, cfg -> viewModel.saveFocusProfileConfig(mode, cfg) },
             onDismiss = { showFocusProfileEditor = false }
+        )
+    }
+
+    if (showStealthVault) {
+        StealthVaultDialog(
+            storedPinHash = s.hiddenVaultPinHash,
+            allApps = state.allApps,
+            isVi = isVi,
+            onSavePinHash = { hash ->
+                viewModel.updateSettings { it.copy(hiddenVaultPinHash = hash) }
+            },
+            onLaunchHiddenApp = { app -> viewModel.launchApp(app) },
+            onToggleHideApp = { app, hidden -> viewModel.setAppHidden(app, hidden) },
+            onDismiss = { showStealthVault = false }
         )
     }
 

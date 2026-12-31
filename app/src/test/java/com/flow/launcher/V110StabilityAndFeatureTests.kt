@@ -11,6 +11,7 @@ import com.flow.launcher.core.preferences.FocusProfileConfig
 import com.flow.launcher.core.preferences.FocusProfileMode
 import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.SmartIconStyle
+import com.flow.launcher.feature.settings.StealthVaultCrypto
 import com.flow.launcher.feature.settings.ThemeStudioCodec
 import com.flow.launcher.data.apps.AppRepository
 import com.flow.launcher.data.notifications.NotificationPrivacyFilter
@@ -190,5 +191,15 @@ class V110StabilityAndFeatureTests {
         assertEquals(OemFamily.XIAOMI, OemCompatibilityHelper.detectOemFamily("Xiaomi", "Redmi"))
         assertEquals(OemFamily.SAMSUNG, OemCompatibilityHelper.detectOemFamily("samsung", "SM-A155F"))
         assertEquals(OemFamily.GENERIC, OemCompatibilityHelper.detectOemFamily("Google", "Pixel"))
+    }
+
+    @Test
+    fun stealthVaultCrypto_hashesAndVerifiesPinWithoutPlaintext() {
+        val hash = StealthVaultCrypto.hashPin("2468")
+        assertFalse(hash.contains("2468"))
+        assertEquals(64, hash.length)
+        assertTrue(StealthVaultCrypto.verifyPin("2468", hash))
+        assertFalse(StealthVaultCrypto.verifyPin("1234", hash))
+        assertFalse(StealthVaultCrypto.verifyPin("12", hash))
     }
 }

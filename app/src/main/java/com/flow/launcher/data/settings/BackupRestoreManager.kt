@@ -113,7 +113,8 @@ class BackupRestoreManager @Inject constructor(
     }
 
     suspend fun buildBackupPayload(): BackupPayload {
-        val settings = settingsRepository.getCurrent()
+        // Security: never export Stealth Vault PIN hash in backups
+        val settings = settingsRepository.getCurrent().copy(hiddenVaultPinHash = "")
         val favorites = favoriteDao.getAll().map { BackupFavorite(it.appKey, it.sortOrder) }
         val customizations = customizationDao.getAll().map {
             BackupCustomization(
