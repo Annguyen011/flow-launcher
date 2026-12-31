@@ -28,6 +28,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,11 +46,18 @@ import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -563,30 +572,29 @@ private data class DeviceTelemetry(
     val ramText: String = "",
     val storageText: String = "",
     val tempText: String = "",
-    val netText: String = ""
+    val netText: String = "",
+    val netType: Int = 0 // 0 = offline, 1 = wifi, 2 = cellular/other
 )
 
 private fun readDeviceTelemetry(context: Context, isVi: Boolean): DeviceTelemetry {
-    // 1. RAM (ActivityManager)
+    // 1. RAM (compact: "2.4/4G")
     val ramText = runCatching {
         val am = context.getSystemService(ActivityManager::class.java)
         val mi = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(mi)
         val totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
         val usedGb = (mi.totalMem - mi.availMem).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
-        String.format(Locale.US, "RAM %.1f/%.1fG", usedGb, totalGb)
+        String.format(Locale.US, "%.1f/%.0fG", usedGb, totalGb)
     }.getOrDefault("")
 
-    // 2. Internal Storage (StatFs)
+    // 2. Internal Storage Free (compact: "18.2G")
     val storageText = runCatching {
         val stat = StatFs(Environment.getDataDirectory().path)
-        val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
         val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
-        if (isVi) String.format(Locale.US, "TRỐNG %.1f/%.0fG", freeGb, totalGb)
-        else String.format(Locale.US, "FREE %.1f/%.0fG", freeGb, totalGb)
+        String.format(Locale.US, "%.1fG", freeGb)
     }.getOrDefault("")
 
-    // 3. Battery Temperature
+    // 3. Battery Temperature ("34°C")
     val tempText = runCatching {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
@@ -594,21 +602,38 @@ private fun readDeviceTelemetry(context: Context, isVi: Boolean): DeviceTelemetr
     }.getOrDefault("")
 
     // 4. Network State
+    var netType = 0
     val netText = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         when {
-            caps == null -> if (isVi) "Ngoại tuyến" else "Offline"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "4G/5G"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "LAN"
-            else -> if (isVi) "Mạng" else "Online"
+            caps == null -> {
+                netType = 0
+                if (isVi) "Offline" else "Offline"
+            }
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
+                netType = 1
+                "Wi-Fi"
+            }
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+                netType = 2
+                "4G/5G"
+            }
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> {
+                netType = 1
+                "LAN"
+            }
+            else -> {
+                netType = 2
+                "Online"
+            }
         }
     }.getOrDefault("")
 
-    return DeviceTelemetry(ramText, storageText, tempText, netText)
+    return DeviceTelemetry(ramText, storageText, tempText, netText, netType)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SystemTelemetryStrip(
     showRam: Boolean,
@@ -620,7 +645,7 @@ private fun SystemTelemetryStrip(
     val context = LocalContext.current
     val flowColors = LocalFlowColors.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var telemetry by remember { mutableStateOf(DeviceTelemetry("", "", "", "")) }
+    var telemetry by remember { mutableStateOf(DeviceTelemetry()) }
     var manualRefreshTick by remember { mutableLongStateOf(0L) }
 
     // Runs ONLY on Dispatchers.IO and ONLY while RESUMED (0% CPU/battery when screen is off or backgrounded)
@@ -633,35 +658,57 @@ private fun SystemTelemetryStrip(
         }
     }
 
-    val parts = buildList {
-        if (showRam && telemetry.ramText.isNotEmpty()) add(telemetry.ramText)
-        if (showStorage && telemetry.storageText.isNotEmpty()) add(telemetry.storageText)
-        if (showTemp && telemetry.tempText.isNotEmpty()) add(telemetry.tempText)
-        if (showNetwork && telemetry.netText.isNotEmpty()) add(telemetry.netText)
+    val chips = buildList<Pair<ImageVector, String>> {
+        if (showRam && telemetry.ramText.isNotEmpty()) add(Icons.Outlined.Memory to telemetry.ramText)
+        if (showStorage && telemetry.storageText.isNotEmpty()) add(Icons.Outlined.Storage to telemetry.storageText)
+        if (showTemp && telemetry.tempText.isNotEmpty()) add(Icons.Outlined.DeviceThermostat to telemetry.tempText)
+        if (showNetwork && telemetry.netText.isNotEmpty()) {
+            val netIcon = when (telemetry.netType) {
+                1 -> Icons.Outlined.Wifi
+                2 -> Icons.Outlined.SignalCellularAlt
+                else -> Icons.Outlined.WifiOff
+            }
+            add(netIcon to telemetry.netText)
+        }
     }
-    if (parts.isEmpty()) return
+    if (chips.isEmpty()) return
 
-    val pillShape = RoundedCornerShape(14.dp)
-    Row(
+    val chipShape = RoundedCornerShape(12.dp)
+    FlowRow(
         modifier = Modifier
-            .padding(top = 4.dp)
-            .clip(pillShape)
-            .background(flowColors.panelSurface.copy(alpha = 0.44f))
-            .border(0.6.dp, Color.White.copy(alpha = 0.14f), pillShape)
-            .clickable { manualRefreshTick++ }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = parts.joinToString("  ·  "),
-            style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 0.5.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            color = flowColors.wallpaperTextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        chips.forEach { (icon, text) ->
+            Row(
+                modifier = Modifier
+                    .clip(chipShape)
+                    .background(flowColors.panelSurface.copy(alpha = 0.48f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), chipShape)
+                    .clickable { manualRefreshTick++ }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.3.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = flowColors.wallpaperTextPrimary.copy(alpha = 0.9f),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
