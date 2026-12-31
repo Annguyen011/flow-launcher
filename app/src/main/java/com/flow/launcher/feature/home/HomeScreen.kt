@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.flow.launcher.R
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.LocalFlowColors
+import com.flow.launcher.core.designsystem.ThemeWallpaperArtwork
 import com.flow.launcher.core.platform.AppIconCache
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.core.preferences.HomeAlignmentOption
@@ -114,37 +115,47 @@ fun HomeScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(scrimGradient)
-            .pointerInput(settings) {
-                detectTapGestures(
-                    onDoubleTap = { onGestureDoubleTap() },
-                    onLongPress = { onGestureLongPress() }
-                )
-            }
-            .pointerInput(settings) {
-                detectDragGestures(
-                    onDragStart = {
-                        dragDx = 0f
-                        dragDy = 0f
-                    },
-                    onDrag = { _, dragAmount ->
-                        dragDx += dragAmount.x
-                        dragDy += dragAmount.y
-                    },
-                    onDragEnd = {
-                        val threshold = 110f
-                        if (abs(dragDy) > abs(dragDx) && abs(dragDy) > threshold) {
-                            if (dragDy < 0) onGestureSwipeUp() else onGestureSwipeDown()
-                        } else if (abs(dragDx) > abs(dragDy) && abs(dragDx) > threshold) {
-                            if (dragDx < 0) onGestureSwipeLeft() else onGestureSwipeRight()
-                        }
-                    }
-                )
-            }
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+        modifier = modifier.fillMaxSize()
     ) {
+        if (settings.useThemeWallpaper) {
+            ThemeWallpaperArtwork(
+                preset = settings.themePreset,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimGradient)
+                .pointerInput(settings) {
+                    detectTapGestures(
+                        onDoubleTap = { onGestureDoubleTap() },
+                        onLongPress = { onGestureLongPress() }
+                    )
+                }
+                .pointerInput(settings) {
+                    detectDragGestures(
+                        onDragStart = {
+                            dragDx = 0f
+                            dragDy = 0f
+                        },
+                        onDrag = { _, dragAmount ->
+                            dragDx += dragAmount.x
+                            dragDy += dragAmount.y
+                        },
+                        onDragEnd = {
+                            val threshold = 110f
+                            if (abs(dragDy) > abs(dragDx) && abs(dragDy) > threshold) {
+                                if (dragDy < 0) onGestureSwipeUp() else onGestureSwipeDown()
+                            } else if (abs(dragDx) > abs(dragDy) && abs(dragDx) > threshold) {
+                                if (dragDx < 0) onGestureSwipeLeft() else onGestureSwipeRight()
+                            }
+                        }
+                    )
+                }
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
         val scrubberOnRight = settings.handedness == HandednessOption.RIGHT
         val contentPaddingEnd = if (settings.showAlphabetScrollbar && scrubberOnRight) 36.dp else 0.dp
         val contentPaddingStart = if (settings.showAlphabetScrollbar && !scrubberOnRight) 36.dp else 0.dp
@@ -431,6 +442,7 @@ fun HomeScreen(
                     .align(if (scrubberOnRight) Alignment.CenterEnd else Alignment.CenterStart)
                     .fillMaxHeight(0.76f)
             )
+        }
         }
     }
 }

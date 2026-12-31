@@ -10,6 +10,9 @@
     <!-- Standard uninstall dialog via Android system -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Optional: allow user to apply a curated theme wallpaper as system wallpaper -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <!-- Haptic feedback for alphabet navigation & gestures -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

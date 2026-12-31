@@ -62,10 +62,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.flow.launcher.BuildConfig
 import com.flow.launcher.R
+import android.app.WallpaperManager
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import com.flow.launcher.core.designsystem.CURATED_THEMES
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.ThemePreviewCard
 import com.flow.launcher.core.designsystem.previewSpec
+import com.flow.launcher.core.designsystem.wallpaperResId
 import com.flow.launcher.core.preferences.AppLanguageOption
 import com.flow.launcher.core.preferences.AppSortOrder
 import com.flow.launcher.core.preferences.ClockStyleOption
@@ -238,7 +242,8 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
                 ) {
                     item {
-                        Text("Theme", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        val ctx = LocalContext.current
+                        Text("Theme & Wallpaper", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(FlowSpacing.sm))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)) {
                             items(CURATED_THEMES, key = { it.name }) { preset ->
@@ -249,6 +254,22 @@ fun SettingsScreen(
                                     onClick = { viewModel.updateSettings { it.copy(themePreset = preset) } }
                                 )
                             }
+                        }
+                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
+                        SettingSwitch("Use Theme Wallpaper on Home", s.useThemeWallpaper) { v ->
+                            viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    WallpaperManager.getInstance(ctx).setResource(s.themePreset.wallpaperResId())
+                                    Toast.makeText(ctx, "System wallpaper updated", Toast.LENGTH_SHORT).show()
+                                }.onFailure {
+                                    Toast.makeText(ctx, "Could not set system wallpaper", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) {
+                            Text("Set as Android System Wallpaper")
                         }
                     }
                     item {

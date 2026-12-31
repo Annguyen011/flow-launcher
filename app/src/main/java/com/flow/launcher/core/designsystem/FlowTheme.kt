@@ -413,7 +413,7 @@ fun FlowLauncherTheme(
         dynamicLight = dynamicLight
     )
 
-    val adaptedExt = if (!wallpaperDark && isLightPreset) {
+    val adaptedExt = if ((!wallpaperDark || settings.useThemeWallpaper) && isLightPreset) {
         baseExt.copy(
             wallpaperTextPrimary = colorScheme.onBackground,
             wallpaperTextSecondary = colorScheme.onSurfaceVariant,
