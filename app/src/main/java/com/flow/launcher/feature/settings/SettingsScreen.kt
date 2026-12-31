@@ -1,13 +1,14 @@
 package com.flow.launcher.feature.settings
 
+import android.app.WallpaperManager
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,18 +32,18 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -58,13 +59,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.flow.launcher.BuildConfig
 import com.flow.launcher.R
-import android.app.WallpaperManager
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import com.flow.launcher.core.designsystem.CURATED_THEMES
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.ThemePreviewCard
@@ -91,7 +92,19 @@ private enum class SettingsPage {
     SYSTEM_BACKUP
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class PickerSheetState(
+    val title: String,
+    val options: List<Pair<String, () -> Unit>>,
+    val selectedLabel: String
+)
+
+/**
+ * Clean, zero-clutter Settings inspired by iOS & Lucian.lab:
+ * - No cluttered chip clouds.
+ * - Grouped rounded cards with thin hairline dividers.
+ * - Single-line value rows that open minimalist bottom-sheet pickers on tap.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: LauncherUiState,
@@ -102,16 +115,19 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
+    val context = LocalContext.current
     var currentPage by remember { mutableStateOf(SettingsPage.HUB) }
+    var activePicker by remember { mutableStateOf<PickerSheetState?>(null) }
+    var showCityDialog by remember { mutableStateOf(false) }
     var cityInput by remember { mutableStateOf(s.weatherCity) }
 
     val accentSwatches = listOf(
-        0xFF90CAF9L, // Lucian Ice
-        0xFF6EE7B7L, // Emerald
-        0xFF9D7CD8L, // Tokyo Violet
-        0xFFFFB74DL, // Warm Amber
-        0xFFF48FB1L, // Rose
-        0xFFFFFFFFL  // Monochrome
+        0xFF90CAF9L,
+        0xFF6EE7B7L,
+        0xFF9D7CD8L,
+        0xFFFFB74DL,
+        0xFFF48FB1L,
+        0xFFFFFFFFL
     )
 
     val pageTitle = when (currentPage) {
@@ -121,7 +137,7 @@ fun SettingsScreen(
         SettingsPage.APPS_NAV -> stringResource(R.string.cat_applications)
         SettingsPage.GESTURES -> stringResource(R.string.cat_gestures)
         SettingsPage.NOTIFICATIONS_WELLBEING -> stringResource(R.string.cat_notifications)
-        SettingsPage.SYSTEM_BACKUP -> stringResource(R.string.cat_backup)
+        SettingsPage.SYSTEM_BACKUP -> stringResource(R.string.cat_advanced)
     }
 
     Column(
@@ -130,7 +146,7 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // Minimalist Header
+        // Minimal top navigation bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -152,7 +168,7 @@ fun SettingsScreen(
             }
             Text(
                 text = pageTitle,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onBackground
             )
         }
@@ -161,73 +177,81 @@ fun SettingsScreen(
             SettingsPage.HUB -> {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = FlowSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.sm)
+                    contentPadding = PaddingValues(bottom = FlowSpacing.xxl, top = FlowSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.xl)
                 ) {
-                    // Quick Visual Theme Carousel right at the top of Settings!
-                    item(key = "quick_themes") {
-                        Text(
-                            text = "Themes · ${s.themePreset.previewSpec().name}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.xs)
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = FlowSpacing.lg),
-                            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)
-                        ) {
-                            items(CURATED_THEMES, key = { it.name }) { preset ->
-                                ThemePreviewCard(
-                                    preset = preset,
-                                    iconShape = s.iconShape,
-                                    selected = s.themePreset == preset,
-                                    onClick = { viewModel.updateSettings { it.copy(themePreset = preset) } }
-                                )
+                    // Curated 5-theme visual carousel
+                    item(key = "hub_themes") {
+                        Column(verticalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
+                            Text(
+                                text = "THEME · ${s.themePreset.previewSpec().name.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = FlowSpacing.xl)
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = FlowSpacing.lg),
+                                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                            ) {
+                                items(CURATED_THEMES, key = { it.name }) { preset ->
+                                    ThemePreviewCard(
+                                        preset = preset,
+                                        iconShape = s.iconShape,
+                                        selected = s.themePreset == preset,
+                                        onClick = { viewModel.updateSettings { it.copy(themePreset = preset) } }
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(FlowSpacing.md))
                     }
 
-                    // 6 clean, decluttered category rows
-                    item(key = "hub_rows") {
-                        Column(
-                            modifier = Modifier.padding(horizontal = FlowSpacing.lg),
-                            verticalArrangement = Arrangement.spacedBy(FlowSpacing.sm)
-                        ) {
-                            SettingsHubRow(
+                    // Group 1: Visual & Layout
+                    item(key = "hub_group_1") {
+                        SettingsCardGroup(modifier = Modifier.padding(horizontal = FlowSpacing.lg)) {
+                            HubNavRow(
                                 icon = Icons.Outlined.Palette,
                                 title = stringResource(R.string.cat_appearance),
-                                subtitle = "Accent, icon shape, font, text-only mode",
+                                value = s.themePreset.previewSpec().name,
                                 onClick = { currentPage = SettingsPage.APPEARANCE }
                             )
-                            SettingsHubRow(
+                            HairlineDivider()
+                            HubNavRow(
                                 icon = Icons.Outlined.Home,
-                                title = "${stringResource(R.string.cat_home_screen)} & ${stringResource(R.string.cat_widgets)}",
-                                subtitle = "Clock, weather, calendar, battery, widgets",
+                                title = stringResource(R.string.cat_home_screen),
+                                value = s.clockStyle.prettyName(),
                                 onClick = { currentPage = SettingsPage.HOME_WIDGETS }
                             )
-                            SettingsHubRow(
+                            HairlineDivider()
+                            HubNavRow(
                                 icon = Icons.Outlined.Apps,
-                                title = "${stringResource(R.string.cat_applications)} & A–Z",
-                                subtitle = "Favorites, handedness, search, hidden apps",
+                                title = stringResource(R.string.cat_applications),
+                                value = "${state.allApps.size} apps",
                                 onClick = { currentPage = SettingsPage.APPS_NAV }
                             )
-                            SettingsHubRow(
+                        }
+                    }
+
+                    // Group 2: Behavior & System
+                    item(key = "hub_group_2") {
+                        SettingsCardGroup(modifier = Modifier.padding(horizontal = FlowSpacing.lg)) {
+                            HubNavRow(
                                 icon = Icons.Outlined.TouchApp,
                                 title = stringResource(R.string.cat_gestures),
-                                subtitle = "Swipes, double tap lock screen",
+                                value = s.swipeUpAction.prettyName(),
                                 onClick = { currentPage = SettingsPage.GESTURES }
                             )
-                            SettingsHubRow(
+                            HairlineDivider()
+                            HubNavRow(
                                 icon = Icons.Outlined.Notifications,
-                                title = "${stringResource(R.string.cat_notifications)} & Wellbeing",
-                                subtitle = "Badges, direct reply, focus mode, screen time",
+                                title = "${stringResource(R.string.cat_notifications)} & Focus",
+                                value = if (s.focusModeEnabled) "Focus On" else "Normal",
                                 onClick = { currentPage = SettingsPage.NOTIFICATIONS_WELLBEING }
                             )
-                            SettingsHubRow(
+                            HairlineDivider()
+                            HubNavRow(
                                 icon = Icons.Outlined.Settings,
-                                title = "${stringResource(R.string.cat_language)}, ${stringResource(R.string.cat_backup)} & About",
-                                subtitle = "Tiếng Việt / English, JSON backup, default launcher",
+                                title = "${stringResource(R.string.cat_language)} & ${stringResource(R.string.cat_backup)}",
+                                value = s.language.prettyName(),
                                 onClick = { currentPage = SettingsPage.SYSTEM_BACKUP }
                             )
                         }
@@ -239,127 +263,123 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(FlowSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        val ctx = LocalContext.current
-                        Text("Theme & Wallpaper", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)) {
-                            items(CURATED_THEMES, key = { it.name }) { preset ->
-                                ThemePreviewCard(
-                                    preset = preset,
-                                    iconShape = s.iconShape,
-                                    selected = s.themePreset == preset,
-                                    onClick = { viewModel.updateSettings { it.copy(themePreset = preset) } }
-                                )
+                        SectionLabel("WALLPAPER & ICONS")
+                        SettingsCardGroup {
+                            ToggleRow("Use Theme Wallpaper", s.useThemeWallpaper) { v ->
+                                viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                        SettingSwitch("Use Theme Wallpaper on Home", s.useThemeWallpaper) { v ->
-                            viewModel.updateSettings { it.copy(useThemeWallpaper = v) }
-                        }
-                        SettingSwitch("Custom Theme Icons", s.useThemeIcons) { v ->
-                            viewModel.updateSettings { it.copy(useThemeIcons = v) }
-                        }
-                        OutlinedButton(
-                            onClick = {
+                            HairlineDivider()
+                            ToggleRow("Custom Theme Icons", s.useThemeIcons) { v ->
+                                viewModel.updateSettings { it.copy(useThemeIcons = v) }
+                            }
+                            HairlineDivider()
+                            ActionRow("Set as System Wallpaper", "Apply") {
                                 runCatching {
-                                    WallpaperManager.getInstance(ctx).setResource(s.themePreset.wallpaperResId())
-                                    Toast.makeText(ctx, "System wallpaper updated", Toast.LENGTH_SHORT).show()
-                                }.onFailure {
-                                    Toast.makeText(ctx, "Could not set system wallpaper", Toast.LENGTH_SHORT).show()
+                                    WallpaperManager.getInstance(context).setResource(s.themePreset.wallpaperResId())
+                                    Toast.makeText(context, "Wallpaper applied", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        ) {
-                            Text("Set as Android System Wallpaper")
-                        }
-                    }
-                    item {
-                        Text("Accent Color", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(modifier = Modifier.height(FlowSpacing.xs))
-                        Row(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.md)) {
-                            accentSwatches.forEach { hex ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(hex))
-                                        .border(
-                                            width = if (s.accentColorHex == hex) 3.dp else 1.dp,
-                                            color = if (s.accentColorHex == hex) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { viewModel.updateSettings { it.copy(accentColorHex = hex) } }
+                            HairlineDivider()
+                            PickerRow("Icon Shape", s.iconShape.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "Icon Shape",
+                                    selectedLabel = s.iconShape.prettyName(),
+                                    options = IconShapeOption.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.updateSettings { it.copy(iconShape = opt) } }
+                                    }
                                 )
                             }
-                        }
-                    }
-                    item {
-                        Text("Icon Shape", style = MaterialTheme.typography.bodyMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            IconShapeOption.entries.forEach { shape ->
-                                FilterChip(
-                                    selected = s.iconShape == shape,
-                                    onClick = { viewModel.updateSettings { it.copy(iconShape = shape) } },
-                                    label = { Text(shape.name.replace('_', ' ')) }
-                                )
-                            }
-                        }
-                    }
-                    item {
-                        Text("Font Family", style = MaterialTheme.typography.bodyMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            FontFamilyOption.entries.forEach { f ->
-                                FilterChip(
-                                    selected = s.fontFamily == f,
-                                    onClick = { viewModel.updateSettings { it.copy(fontFamily = f) } },
-                                    label = { Text(f.name) }
-                                )
-                            }
-                        }
-                    }
-                    item {
-                        SettingSlider("Icon Size (${s.iconSizeDp}dp)", s.iconSizeDp.toFloat(), 28f..52f) { v ->
-                            viewModel.updateSettings { it.copy(iconSizeDp = v.toInt()) }
-                        }
-                        SettingSlider("Font Scale (${String.format("%.2f", s.fontScale)}x)", s.fontScale, 0.85f..1.25f) { v ->
-                            viewModel.updateSettings { it.copy(fontScale = v) }
-                        }
-                        SettingSlider("Wallpaper Dim (${(s.wallpaperScrimAlpha * 100).toInt()}%)", s.wallpaperScrimAlpha, 0.1f..0.7f) { v ->
-                            viewModel.updateSettings { it.copy(wallpaperScrimAlpha = v) }
-                        }
-                    }
-                    item {
-                        SettingSwitch("Show App Icons (Off = Text-Only)", s.showAppIcons) { v ->
-                            viewModel.updateSettings { it.copy(showAppIcons = v) }
-                        }
-                        SettingSwitch("Ultra-Minimal Mode", s.ultraMinimalMode) { v ->
-                            viewModel.updateSettings { it.copy(ultraMinimalMode = v) }
-                        }
-                        SettingSwitch("Material You (Android 12+)", s.useDynamicColor) { v ->
-                            viewModel.updateSettings { it.copy(useDynamicColor = v) }
-                        }
-                        SettingSwitch("Haptic Feedback", s.hapticFeedback) { v ->
-                            viewModel.updateSettings { it.copy(hapticFeedback = v) }
-                        }
-                    }
-                    if (state.installedIconPacks.isNotEmpty()) {
-                        item {
-                            Text("Third-Party Icon Pack", style = MaterialTheme.typography.bodyMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                                FilterChip(
-                                    selected = s.iconPackPackage.isEmpty(),
-                                    onClick = { viewModel.updateSettings { it.copy(iconPackPackage = "") } },
-                                    label = { Text("System") }
-                                )
-                                state.installedIconPacks.forEach { pack ->
-                                    FilterChip(
-                                        selected = s.iconPackPackage == pack.packageName,
-                                        onClick = { viewModel.updateSettings { it.copy(iconPackPackage = pack.packageName) } },
-                                        label = { Text(pack.label) }
+                            if (state.installedIconPacks.isNotEmpty()) {
+                                HairlineDivider()
+                                val currentPack = state.installedIconPacks
+                                    .firstOrNull { it.packageName == s.iconPackPackage }?.label ?: "Built-in"
+                                PickerRow("Icon Pack", currentPack) {
+                                    activePicker = PickerSheetState(
+                                        title = "Icon Pack",
+                                        selectedLabel = currentPack,
+                                        options = listOf("Built-in" to {
+                                            viewModel.updateSettings { it.copy(iconPackPackage = "") }
+                                        }) + state.installedIconPacks.map { pack ->
+                                            pack.label to {
+                                                viewModel.updateSettings { it.copy(iconPackPackage = pack.packageName) }
+                                            }
+                                        }
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionLabel("STYLE & TYPOGRAPHY")
+                        SettingsCardGroup {
+                            // Accent swatch row inside card
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = FlowSpacing.lg, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Accent", style = MaterialTheme.typography.bodyLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    accentSwatches.forEach { hex ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(hex))
+                                                .border(
+                                                    width = if (s.accentColorHex == hex) 2.5.dp else 1.dp,
+                                                    color = if (s.accentColorHex == hex) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                                    shape = CircleShape
+                                                )
+                                                .clickable { viewModel.updateSettings { it.copy(accentColorHex = hex) } }
+                                        )
+                                    }
+                                }
+                            }
+                            HairlineDivider()
+                            PickerRow("Font Family", s.fontFamily.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "Font Family",
+                                    selectedLabel = s.fontFamily.prettyName(),
+                                    options = FontFamilyOption.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.updateSettings { it.copy(fontFamily = opt) } }
+                                    }
+                                )
+                            }
+                            HairlineDivider()
+                            SliderRow("Icon Size", "${s.iconSizeDp}dp", s.iconSizeDp.toFloat(), 28f..52f) { v ->
+                                viewModel.updateSettings { it.copy(iconSizeDp = v.toInt()) }
+                            }
+                            HairlineDivider()
+                            SliderRow("Font Scale", "${String.format("%.1f", s.fontScale)}x", s.fontScale, 0.85f..1.25f) { v ->
+                                viewModel.updateSettings { it.copy(fontScale = v) }
+                            }
+                            HairlineDivider()
+                            SliderRow("Wallpaper Dim", "${(s.wallpaperScrimAlpha * 100).toInt()}%", s.wallpaperScrimAlpha, 0.1f..0.7f) { v ->
+                                viewModel.updateSettings { it.copy(wallpaperScrimAlpha = v) }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionLabel("MINIMALISM")
+                        SettingsCardGroup {
+                            ToggleRow("Show App Icons", s.showAppIcons) { v ->
+                                viewModel.updateSettings { it.copy(showAppIcons = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Ultra-Minimal Home", s.ultraMinimalMode) { v ->
+                                viewModel.updateSettings { it.copy(ultraMinimalMode = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Haptic Feedback", s.hapticFeedback) { v ->
+                                viewModel.updateSettings { it.copy(hapticFeedback = v) }
                             }
                         }
                     }
@@ -370,85 +390,111 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(FlowSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        Text("Home Alignment", style = MaterialTheme.typography.bodyMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            HomeAlignmentOption.entries.forEach { align ->
-                                FilterChip(
-                                    selected = s.homeAlignment == align,
-                                    onClick = { viewModel.updateSettings { it.copy(homeAlignment = align) } },
-                                    label = { Text(align.name.replace('_', ' ')) }
+                        SectionLabel("LAYOUT & CLOCK")
+                        SettingsCardGroup {
+                            PickerRow("Alignment", s.homeAlignment.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "Home Alignment",
+                                    selectedLabel = s.homeAlignment.prettyName(),
+                                    options = HomeAlignmentOption.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.updateSettings { it.copy(homeAlignment = opt) } }
+                                    }
                                 )
                             }
-                        }
-                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                        Text("Clock Style", style = MaterialTheme.typography.bodyMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            ClockStyleOption.entries.forEach { cs ->
-                                FilterChip(
-                                    selected = s.clockStyle == cs,
-                                    onClick = { viewModel.updateSettings { it.copy(clockStyle = cs) } },
-                                    label = { Text(cs.name.replace('_', ' ')) }
+                            HairlineDivider()
+                            PickerRow("Clock Style", s.clockStyle.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "Clock Style",
+                                    selectedLabel = s.clockStyle.prettyName(),
+                                    options = ClockStyleOption.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.updateSettings { it.copy(clockStyle = opt) } }
+                                    }
                                 )
                             }
+                            HairlineDivider()
+                            ToggleRow("Show Clock", s.showClock) { v -> viewModel.updateSettings { it.copy(showClock = v) } }
+                            HairlineDivider()
+                            ToggleRow("24-Hour Format", s.use24HourClock) { v -> viewModel.updateSettings { it.copy(use24HourClock = v) } }
+                            HairlineDivider()
+                            ToggleRow("Show Date", s.showDate) { v -> viewModel.updateSettings { it.copy(showDate = v) } }
                         }
                     }
+
                     item {
-                        SettingSwitch("Show Clock", s.showClock) { v -> viewModel.updateSettings { it.copy(showClock = v) } }
-                        SettingSwitch("24-Hour Clock", s.use24HourClock) { v -> viewModel.updateSettings { it.copy(use24HourClock = v) } }
-                        SettingSwitch("Show Date", s.showDate) { v -> viewModel.updateSettings { it.copy(showDate = v) } }
-                        SettingSwitch("Show Battery", s.showBatteryWidget) { v -> viewModel.updateSettings { it.copy(showBatteryWidget = v) } }
-                        SettingSwitch("Show Music Controls", s.showMusicWidget) { v -> viewModel.updateSettings { it.copy(showMusicWidget = v) } }
-                        SettingSwitch("Show Search & Quick Bar", s.showSearchButton) { v -> viewModel.updateSettings { it.copy(showSearchButton = v) } }
-                        SettingSwitch("Show Calendar Events", s.showCalendarWidget) { v ->
-                            if (v && !viewModel.hasCalendarPermission()) viewModel.requestCalendarPermission()
-                            viewModel.updateSettings { it.copy(showCalendarWidget = v) }
-                        }
-                        SettingSwitch("Show Weather (Open-Meteo)", s.showWeatherWidget) { v ->
-                            viewModel.updateSettings { it.copy(showWeatherWidget = v) }
-                        }
-                        if (s.showWeatherWidget) {
-                            Spacer(modifier = Modifier.height(FlowSpacing.xs))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = cityInput,
-                                    onValueChange = { cityInput = it },
-                                    label = { Text("City") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(FlowSpacing.sm))
-                                Button(onClick = { viewModel.searchWeatherCity(cityInput) }) { Text("Find") }
+                        SectionLabel("BUILT-IN WIDGETS")
+                        SettingsCardGroup {
+                            ToggleRow("Battery Status", s.showBatteryWidget) { v -> viewModel.updateSettings { it.copy(showBatteryWidget = v) } }
+                            HairlineDivider()
+                            ToggleRow("Music Controls", s.showMusicWidget) { v -> viewModel.updateSettings { it.copy(showMusicWidget = v) } }
+                            HairlineDivider()
+                            ToggleRow("Calendar Events", s.showCalendarWidget) { v ->
+                                if (v && !viewModel.hasCalendarPermission()) viewModel.requestCalendarPermission()
+                                viewModel.updateSettings { it.copy(showCalendarWidget = v) }
                             }
-                            state.citySearchResults.forEach { res ->
-                                TextButton(onClick = {
-                                    cityInput = res.name
-                                    viewModel.selectWeatherCity(res)
-                                }) {
-                                    Text("${res.name}${res.country?.let { ", $it" }.orEmpty()}")
+                            HairlineDivider()
+                            ToggleRow("Weather", s.showWeatherWidget) { v -> viewModel.updateSettings { it.copy(showWeatherWidget = v) } }
+                            if (s.showWeatherWidget) {
+                                HairlineDivider()
+                                ActionRow("Weather City", s.weatherCity) { showCityDialog = !showCityDialog }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Bottom Quick Bar", s.showSearchButton) { v -> viewModel.updateSettings { it.copy(showSearchButton = v) } }
+                        }
+
+                        if (s.showWeatherWidget && showCityDialog) {
+                            Spacer(modifier = Modifier.height(FlowSpacing.sm))
+                            SettingsCardGroup {
+                                Column(modifier = Modifier.padding(FlowSpacing.md)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(
+                                            value = cityInput,
+                                            onValueChange = { cityInput = it },
+                                            placeholder = { Text("Enter city name") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = { viewModel.searchWeatherCity(cityInput) }) {
+                                            Text("Find")
+                                        }
+                                    }
+                                    state.citySearchResults.forEach { res ->
+                                        TextButton(onClick = {
+                                            cityInput = res.name
+                                            viewModel.selectWeatherCity(res)
+                                            showCityDialog = false
+                                        }) {
+                                            Text("${res.name}${res.country?.let { ", $it" }.orEmpty()}")
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+
                     item {
-                        HorizontalDivider()
-                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                        Button(onClick = { viewModel.setShowWidgetPicker(true) }) {
-                            Text(stringResource(R.string.add_widget))
-                        }
-                        state.widgetSlots.forEach { slot ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Widget #${slot.appWidgetId} (${slot.heightDp}dp)")
-                                Row {
-                                    TextButton(onClick = { viewModel.resizeWidget(slot.appWidgetId, slot.heightDp - 32) }) { Text("-") }
-                                    TextButton(onClick = { viewModel.resizeWidget(slot.appWidgetId, slot.heightDp + 32) }) { Text("+") }
-                                    TextButton(onClick = { viewModel.removeWidget(slot.appWidgetId) }) { Text(stringResource(R.string.delete)) }
+                        SectionLabel("ANDROID WIDGETS")
+                        SettingsCardGroup {
+                            ActionRow(stringResource(R.string.add_widget), "+") {
+                                viewModel.setShowWidgetPicker(true)
+                            }
+                            state.widgetSlots.forEach { slot ->
+                                HairlineDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = FlowSpacing.lg, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Widget #${slot.appWidgetId} (${slot.heightDp}dp)", style = MaterialTheme.typography.bodyMedium)
+                                    Row {
+                                        TextButton(onClick = { viewModel.resizeWidget(slot.appWidgetId, slot.heightDp - 32) }) { Text("-") }
+                                        TextButton(onClick = { viewModel.resizeWidget(slot.appWidgetId, slot.heightDp + 32) }) { Text("+") }
+                                        TextButton(onClick = { viewModel.removeWidget(slot.appWidgetId) }) { Text("Remove") }
+                                    }
                                 }
                             }
                         }
@@ -460,84 +506,93 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(FlowSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        SettingSwitch("Show A–Z Scrollbar Slider", s.showAlphabetScrollbar) { v ->
-                            viewModel.updateSettings { it.copy(showAlphabetScrollbar = v) }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            HandednessOption.entries.forEach { h ->
-                                FilterChip(
-                                    selected = s.handedness == h,
-                                    onClick = { viewModel.updateSettings { it.copy(handedness = h) } },
-                                    label = { Text(if (h == HandednessOption.RIGHT) "Right-Handed" else "Left-Handed") }
+                        SectionLabel("NAVIGATION & SEARCH")
+                        SettingsCardGroup {
+                            ToggleRow("A–Z Scrollbar Slider", s.showAlphabetScrollbar) { v ->
+                                viewModel.updateSettings { it.copy(showAlphabetScrollbar = v) }
+                            }
+                            HairlineDivider()
+                            PickerRow("Preferred Hand", s.handedness.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "Preferred Hand",
+                                    selectedLabel = s.handedness.prettyName(),
+                                    options = HandednessOption.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.updateSettings { it.copy(handedness = opt) } }
+                                    }
                                 )
                             }
-                            AppSortOrder.entries.forEach { order ->
-                                FilterChip(
-                                    selected = s.appSortOrder == order,
-                                    onClick = { viewModel.updateSettings { it.copy(appSortOrder = order) } },
-                                    label = { Text("Sort: ${order.name}") }
+                            HairlineDivider()
+                            PickerRow("App Sort Order", s.appSortOrder.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "App Sort Order",
+                                    selectedLabel = s.appSortOrder.prettyName(),
+                                    options = AppSortOrder.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.updateSettings { it.copy(appSortOrder = opt) } }
+                                    }
                                 )
                             }
-                        }
-                        SettingSwitch("Show Favorite Labels", s.showFavoriteLabels) { v ->
-                            viewModel.updateSettings { it.copy(showFavoriteLabels = v) }
-                        }
-                        SettingSwitch("Save Local Search History", s.enableSearchHistory) { v ->
-                            viewModel.updateSettings { it.copy(enableSearchHistory = v) }
-                        }
-                        SettingSwitch("Auto-Open Single Search Match", s.autoOpenSingleResult) { v ->
-                            viewModel.updateSettings { it.copy(autoOpenSingleResult = v) }
+                            HairlineDivider()
+                            ToggleRow("Show Favorite Labels", s.showFavoriteLabels) { v ->
+                                viewModel.updateSettings { it.copy(showFavoriteLabels = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Save Search History", s.enableSearchHistory) { v ->
+                                viewModel.updateSettings { it.copy(enableSearchHistory = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Auto-Open Single Match", s.autoOpenSingleResult) { v ->
+                                viewModel.updateSettings { it.copy(autoOpenSingleResult = v) }
+                            }
                         }
                     }
+
                     if (state.favoriteApps.isNotEmpty()) {
                         item {
-                            HorizontalDivider()
-                            Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                            Text("Reorder Favorites", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                            state.favoriteApps.forEachIndexed { idx, app ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(app.displayLabel, modifier = Modifier.weight(1f))
-                                    IconButton(
-                                        enabled = idx > 0,
-                                        onClick = {
-                                            val keys = state.favoriteApps.map { it.id }.toMutableList()
-                                            val tmp = keys[idx - 1]; keys[idx - 1] = keys[idx]; keys[idx] = tmp
-                                            viewModel.reorderFavorites(keys)
-                                        }
-                                    ) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Up") }
-                                    IconButton(
-                                        enabled = idx < state.favoriteApps.lastIndex,
-                                        onClick = {
-                                            val keys = state.favoriteApps.map { it.id }.toMutableList()
-                                            val tmp = keys[idx + 1]; keys[idx + 1] = keys[idx]; keys[idx] = tmp
-                                            viewModel.reorderFavorites(keys)
-                                        }
-                                    ) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Down") }
+                            SectionLabel("FAVORITES ORDER")
+                            SettingsCardGroup {
+                                state.favoriteApps.forEachIndexed { idx, app ->
+                                    if (idx > 0) HairlineDivider()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = FlowSpacing.lg, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(app.displayLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                        IconButton(
+                                            enabled = idx > 0,
+                                            onClick = {
+                                                val keys = state.favoriteApps.map { it.id }.toMutableList()
+                                                val tmp = keys[idx - 1]; keys[idx - 1] = keys[idx]; keys[idx] = tmp
+                                                viewModel.reorderFavorites(keys)
+                                            }
+                                        ) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Up", modifier = Modifier.size(18.dp)) }
+                                        IconButton(
+                                            enabled = idx < state.favoriteApps.lastIndex,
+                                            onClick = {
+                                                val keys = state.favoriteApps.map { it.id }.toMutableList()
+                                                val tmp = keys[idx + 1]; keys[idx + 1] = keys[idx]; keys[idx] = tmp
+                                                viewModel.reorderFavorites(keys)
+                                            }
+                                        ) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Down", modifier = Modifier.size(18.dp)) }
+                                    }
                                 }
                             }
                         }
                     }
+
                     val hiddenApps = state.allApps.filter { it.isHidden }
                     if (hiddenApps.isNotEmpty()) {
                         item {
-                            HorizontalDivider()
-                            Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                            Text("Hidden Apps (${hiddenApps.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                            hiddenApps.forEach { app ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(app.displayLabel)
-                                    TextButton(onClick = { viewModel.setAppHidden(app, false) }) {
-                                        Text(stringResource(R.string.menu_unhide_app))
+                            SectionLabel("HIDDEN APPS (${hiddenApps.size})")
+                            SettingsCardGroup {
+                                hiddenApps.forEachIndexed { idx, app ->
+                                    if (idx > 0) HairlineDivider()
+                                    ActionRow(app.displayLabel, "Show") {
+                                        viewModel.setAppHidden(app, false)
                                     }
                                 }
                             }
@@ -550,21 +605,58 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(FlowSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        GestureSelector("Swipe Up", s.swipeUpAction) { a -> viewModel.updateSettings { it.copy(swipeUpAction = a) } }
-                        GestureSelector("Swipe Down", s.swipeDownAction) { a -> viewModel.updateSettings { it.copy(swipeDownAction = a) } }
-                        GestureSelector("Swipe Left", s.swipeLeftAction) { a -> viewModel.updateSettings { it.copy(swipeLeftAction = a) } }
-                        GestureSelector("Swipe Right", s.swipeRightAction) { a -> viewModel.updateSettings { it.copy(swipeRightAction = a) } }
-                        GestureSelector("Double Tap", s.doubleTapAction) { a -> viewModel.updateSettings { it.copy(doubleTapAction = a) } }
-                        GestureSelector("Long Press Home", s.longPressHomeAction) { a -> viewModel.updateSettings { it.copy(longPressHomeAction = a) } }
-                        Spacer(modifier = Modifier.height(FlowSpacing.sm))
-                        OutlinedButton(onClick = { viewModel.openAccessibilitySettings() }) {
-                            Text(
-                                if (viewModel.isAccessibilityEnabled()) "Lock Screen Accessibility: Enabled"
-                                else "Enable Accessibility for Lock Screen"
-                            )
+                        SectionLabel("HOME GESTURES")
+                        SettingsCardGroup {
+                            GesturePickerRow("Swipe Up", s.swipeUpAction) {
+                                activePicker = gesturePicker("Swipe Up", s.swipeUpAction) { a ->
+                                    viewModel.updateSettings { it.copy(swipeUpAction = a) }
+                                }
+                            }
+                            HairlineDivider()
+                            GesturePickerRow("Swipe Down", s.swipeDownAction) {
+                                activePicker = gesturePicker("Swipe Down", s.swipeDownAction) { a ->
+                                    viewModel.updateSettings { it.copy(swipeDownAction = a) }
+                                }
+                            }
+                            HairlineDivider()
+                            GesturePickerRow("Swipe Left", s.swipeLeftAction) {
+                                activePicker = gesturePicker("Swipe Left", s.swipeLeftAction) { a ->
+                                    viewModel.updateSettings { it.copy(swipeLeftAction = a) }
+                                }
+                            }
+                            HairlineDivider()
+                            GesturePickerRow("Swipe Right", s.swipeRightAction) {
+                                activePicker = gesturePicker("Swipe Right", s.swipeRightAction) { a ->
+                                    viewModel.updateSettings { it.copy(swipeRightAction = a) }
+                                }
+                            }
+                            HairlineDivider()
+                            GesturePickerRow("Double Tap", s.doubleTapAction) {
+                                activePicker = gesturePicker("Double Tap", s.doubleTapAction) { a ->
+                                    viewModel.updateSettings { it.copy(doubleTapAction = a) }
+                                }
+                            }
+                            HairlineDivider()
+                            GesturePickerRow("Long Press Home", s.longPressHomeAction) {
+                                activePicker = gesturePicker("Long Press Home", s.longPressHomeAction) { a ->
+                                    viewModel.updateSettings { it.copy(longPressHomeAction = a) }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionLabel("OPTIONAL SERVICE")
+                        SettingsCardGroup {
+                            ActionRow(
+                                title = "Lock Screen & Recents Accessibility",
+                                value = if (viewModel.isAccessibilityEnabled()) "Enabled" else "Off"
+                            ) {
+                                viewModel.openAccessibilitySettings()
+                            }
                         }
                     }
                 }
@@ -574,55 +666,62 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(FlowSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        OutlinedButton(onClick = { viewModel.openNotificationAccess() }) {
-                            Text(
-                                if (viewModel.hasNotificationAccess()) "Notification Access: Granted"
-                                else "Grant Notification Access"
-                            )
+                        SectionLabel("NOTIFICATIONS")
+                        SettingsCardGroup {
+                            ActionRow(
+                                title = "Notification Access",
+                                value = if (viewModel.hasNotificationAccess()) "Granted" else "Grant"
+                            ) { viewModel.openNotificationAccess() }
+                            HairlineDivider()
+                            ToggleRow("Unread Badges", s.showNotificationBadges) { v ->
+                                viewModel.updateSettings { it.copy(showNotificationBadges = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Inline Previews", s.showNotificationPreviews) { v ->
+                                viewModel.updateSettings { it.copy(showNotificationPreviews = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Hide Sensitive Content", s.hideSensitiveNotificationContent) { v ->
+                                viewModel.updateSettings { it.copy(hideSensitiveNotificationContent = v) }
+                            }
                         }
-                        SettingSwitch("Notification Badges", s.showNotificationBadges) { v ->
-                            viewModel.updateSettings { it.copy(showNotificationBadges = v) }
+                    }
+
+                    item {
+                        SectionLabel("DIGITAL WELLBEING")
+                        SettingsCardGroup {
+                            ToggleRow("Focus Mode", s.focusModeEnabled) { v ->
+                                viewModel.updateSettings { it.copy(focusModeEnabled = v) }
+                            }
+                            HairlineDivider()
+                            ToggleRow("Daily Goal Reminders", s.showUsageReminders) { v ->
+                                viewModel.updateSettings { it.copy(showUsageReminders = v) }
+                            }
+                            HairlineDivider()
+                            ActionRow(
+                                title = "Usage Access",
+                                value = if (viewModel.hasUsagePermission()) "Granted" else "Grant"
+                            ) { viewModel.openUsageAccess() }
                         }
-                        SettingSwitch("Inline Notification Previews", s.showNotificationPreviews) { v ->
-                            viewModel.updateSettings { it.copy(showNotificationPreviews = v) }
-                        }
-                        SettingSwitch("Hide Sensitive Content", s.hideSensitiveNotificationContent) { v ->
-                            viewModel.updateSettings { it.copy(hideSensitiveNotificationContent = v) }
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = FlowSpacing.sm))
-                        SettingSwitch("Focus Mode (Hide Distracting Apps)", s.focusModeEnabled) { v ->
-                            viewModel.updateSettings { it.copy(focusModeEnabled = v) }
-                        }
-                        SettingSwitch("Daily Usage Goal Reminders", s.showUsageReminders) { v ->
-                            viewModel.updateSettings { it.copy(showUsageReminders = v) }
-                        }
-                        OutlinedButton(onClick = { viewModel.openUsageAccess() }) {
-                            Text(
-                                if (viewModel.hasUsagePermission()) "Usage Access: Granted"
-                                else "Grant Usage Access for Screen Time"
-                            )
-                        }
-                        state.todayUsage.take(6).forEach { u ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(u.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = "${u.totalMinutesToday}m today" + (u.dailyGoalMinutes?.let { " · Goal ${it}m" }.orEmpty()),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (u.isOverGoal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                    }
+
+                    if (state.todayUsage.isNotEmpty()) {
+                        item {
+                            SectionLabel("TODAY'S SCREEN TIME")
+                            SettingsCardGroup {
+                                state.todayUsage.take(6).forEachIndexed { idx, u ->
+                                    if (idx > 0) HairlineDivider()
+                                    ActionRow(
+                                        title = u.label,
+                                        value = "${u.totalMinutesToday}m" + (u.dailyGoalMinutes?.let { " / ${it}m" }.orEmpty())
+                                    ) {
+                                        val nextGoal = when (u.dailyGoalMinutes) { null -> 30; 30 -> 60; 60 -> 120; else -> 0 }
+                                        viewModel.setDailyUsageGoal(u.packageName, nextGoal)
+                                    }
                                 }
-                                TextButton(onClick = {
-                                    val nextGoal = when (u.dailyGoalMinutes) { null -> 30; 30 -> 60; 60 -> 120; else -> 0 }
-                                    viewModel.setDailyUsageGoal(u.packageName, nextGoal)
-                                }) { Text(if (u.dailyGoalMinutes == null) "Set Goal" else "Cycle") }
                             }
                         }
                     }
@@ -633,50 +732,98 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(FlowSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(FlowSpacing.lg)
                 ) {
                     item {
-                        Text(stringResource(R.string.cat_language), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            AppLanguageOption.entries.forEach { lang ->
-                                FilterChip(
-                                    selected = s.language == lang,
-                                    onClick = { viewModel.setLanguage(lang) },
-                                    label = {
-                                        Text(
-                                            when (lang) {
-                                                AppLanguageOption.SYSTEM -> "System"
-                                                AppLanguageOption.VIETNAMESE -> "Tiếng Việt"
-                                                AppLanguageOption.ENGLISH -> "English"
-                                            }
-                                        )
+                        SectionLabel("GENERAL")
+                        SettingsCardGroup {
+                            PickerRow("Language", s.language.prettyName()) {
+                                activePicker = PickerSheetState(
+                                    title = "Language",
+                                    selectedLabel = s.language.prettyName(),
+                                    options = AppLanguageOption.entries.map { opt ->
+                                        opt.prettyName() to { viewModel.setLanguage(opt) }
                                     }
                                 )
                             }
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = FlowSpacing.sm))
-                        Text(stringResource(R.string.cat_backup), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.height(FlowSpacing.xs))
-                        Row(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            Button(onClick = onExportBackup) { Text("Export JSON") }
-                            OutlinedButton(onClick = onImportBackup) { Text("Import JSON") }
-                            TextButton(onClick = { viewModel.resetSettingsToDefaults() }) { Text(stringResource(R.string.reset)) }
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = FlowSpacing.sm))
-                        Row(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm)) {
-                            OutlinedButton(onClick = { viewModel.requestDefaultLauncher() }) {
-                                Text(if (state.isDefaultLauncher) "Default Launcher ✓" else stringResource(R.string.set_default_launcher))
-                            }
-                            TextButton(onClick = { viewModel.iconCache.clear(); viewModel.refreshEnvironmentState() }) {
-                                Text("Clear Cache")
+                            HairlineDivider()
+                            ActionRow(
+                                title = "Default Home App",
+                                value = if (state.isDefaultLauncher) "Active" else "Set Default"
+                            ) { viewModel.requestDefaultLauncher() }
+                            HairlineDivider()
+                            ActionRow("Clear Icon Cache", "Clean") {
+                                viewModel.iconCache.clear()
+                                viewModel.refreshEnvironmentState()
+                                Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
                             }
                         }
-                        Spacer(modifier = Modifier.height(FlowSpacing.md))
+                    }
+
+                    item {
+                        SectionLabel("BACKUP & RESTORE")
+                        SettingsCardGroup {
+                            ActionRow("Export Configuration", "JSON") { onExportBackup() }
+                            HairlineDivider()
+                            ActionRow("Import Configuration", "JSON") { onImportBackup() }
+                            HairlineDivider()
+                            ActionRow("Reset Settings", "Defaults") { viewModel.resetSettingsToDefaults() }
+                        }
+                    }
+
+                    item {
                         Text(
-                            text = "Flow Launcher v${BuildConfig.VERSION_NAME}\n100% offline-first · zero ads · zero trackers.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Flow Launcher v${BuildConfig.VERSION_NAME} · Offline-first · Zero ads & trackers",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = FlowSpacing.sm)
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    // Minimalist bottom sheet picker (replaces all cluttered chip grids!)
+    activePicker?.let { picker ->
+        ModalBottomSheet(onDismissRequest = { activePicker = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = FlowSpacing.xl)
+            ) {
+                Text(
+                    text = picker.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = FlowSpacing.xl, vertical = FlowSpacing.sm)
+                )
+                picker.options.forEach { (label, onSelect) ->
+                    val isSelected = label == picker.selectedLabel
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelect()
+                                activePicker = null
+                            }
+                            .padding(horizontal = FlowSpacing.xl, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -684,60 +831,147 @@ fun SettingsScreen(
     }
 }
 
+private fun gesturePicker(
+    title: String,
+    current: GestureAction,
+    onSelect: (GestureAction) -> Unit
+): PickerSheetState = PickerSheetState(
+    title = title,
+    selectedLabel = current.prettyName(),
+    options = GestureAction.entries.map { act -> act.prettyName() to { onSelect(act) } }
+)
+
 @Composable
-private fun SettingsHubRow(
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = FlowSpacing.sm, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun SettingsCardGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun HairlineDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = FlowSpacing.lg),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+    )
+}
+
+@Composable
+private fun HubNavRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    value: String,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = FlowSpacing.lg, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(21.dp)
+        )
         Spacer(modifier = Modifier.width(FlowSpacing.md))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(18.dp)
         )
     }
 }
 
 @Composable
-private fun SettingSwitch(
+private fun PickerRow(title: String, value: String, onClick: () -> Unit) {
+    ActionRow(title = title, value = value, showChevron = true, onClick = onClick)
+}
+
+@Composable
+private fun GesturePickerRow(title: String, action: GestureAction, onClick: () -> Unit) {
+    PickerRow(title = title, value = action.prettyName(), onClick = onClick)
+}
+
+@Composable
+private fun ActionRow(
+    title: String,
+    value: String,
+    showChevron: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = FlowSpacing.lg, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1
+        )
+        if (showChevron) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -746,45 +980,97 @@ private fun SettingSwitch(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = FlowSpacing.xs),
+            .padding(horizontal = FlowSpacing.lg, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
-private fun SettingSlider(
+private fun SliderRow(
     label: String,
+    valueText: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FlowSpacing.lg, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(valueText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GestureSelector(
-    label: String,
-    current: GestureAction,
-    onSelect: (GestureAction) -> Unit
-) {
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        Text("$label: ${current.name.replace('_', ' ')}", style = MaterialTheme.typography.bodyMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GestureAction.entries.forEach { action ->
-                FilterChip(
-                    selected = current == action,
-                    onClick = { onSelect(action) },
-                    label = { Text(action.name.replace('_', ' '), style = MaterialTheme.typography.labelSmall) }
-                )
-            }
-        }
-    }
+private fun IconShapeOption.prettyName(): String = when (this) {
+    IconShapeOption.SYSTEM -> "System"
+    IconShapeOption.CIRCLE -> "Circle"
+    IconShapeOption.SQUIRCLE -> "Squircle"
+    IconShapeOption.ROUNDED_SQUARE -> "Rounded"
+}
+
+private fun FontFamilyOption.prettyName(): String = when (this) {
+    FontFamilyOption.SANS -> "Sans"
+    FontFamilyOption.SERIF -> "Serif"
+    FontFamilyOption.MONOSPACE -> "Mono"
+}
+
+private fun HomeAlignmentOption.prettyName(): String = when (this) {
+    HomeAlignmentOption.LEFT -> "Top"
+    HomeAlignmentOption.CENTER -> "Center"
+    HomeAlignmentOption.BOTTOM_ONE_HANDED -> "One-Handed"
+}
+
+private fun ClockStyleOption.prettyName(): String = when (this) {
+    ClockStyleOption.DIGITAL_MINIMAL -> "Minimal"
+    ClockStyleOption.DIGITAL_BOLD -> "Bold"
+    ClockStyleOption.ANALOG -> "Analog"
+}
+
+private fun HandednessOption.prettyName(): String = when (this) {
+    HandednessOption.RIGHT -> "Right"
+    HandednessOption.LEFT -> "Left"
+}
+
+private fun AppSortOrder.prettyName(): String = when (this) {
+    AppSortOrder.ALPHABETICAL -> "A – Z"
+    AppSortOrder.FREQUENCY -> "Most Used"
+}
+
+private fun AppLanguageOption.prettyName(): String = when (this) {
+    AppLanguageOption.SYSTEM -> "System"
+    AppLanguageOption.VIETNAMESE -> "Tiếng Việt"
+    AppLanguageOption.ENGLISH -> "English"
+}
+
+private fun GestureAction.prettyName(): String = when (this) {
+    GestureAction.NONE -> "None"
+    GestureAction.OPEN_RECENTS -> "Recent Apps"
+    GestureAction.OPEN_SEARCH -> "Search"
+    GestureAction.OPEN_APP_LIST -> "All Apps"
+    GestureAction.OPEN_QUICK_PANEL -> "Quick Panel"
+    GestureAction.OPEN_SETTINGS -> "Settings"
+    GestureAction.EXPAND_NOTIFICATIONS -> "Notifications"
+    GestureAction.LOCK_SCREEN -> "Lock Screen"
+    GestureAction.TOGGLE_FOCUS_MODE -> "Focus Mode"
 }
