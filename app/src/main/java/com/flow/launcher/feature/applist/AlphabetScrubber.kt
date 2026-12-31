@@ -211,7 +211,7 @@ fun AlphabetScrubber(
                 verticalArrangement = Arrangement.SpaceEvenly
             ) {
                 letters.forEach { ch ->
-                    val isSelected = isTouching && ch == displayLetter
+                    val isSelected = ch == displayLetter
                     Text(
                         text = ch.toString(),
                         fontSize = if (isSelected) 12.sp else 9.sp,

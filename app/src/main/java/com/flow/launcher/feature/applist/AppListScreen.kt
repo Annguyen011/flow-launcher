@@ -88,6 +88,7 @@ class AppListScrollBridge {
     var onFractionScroll: ((Float) -> Unit)? = null
     var onLetterJump: ((Char) -> Unit)? = null
     var getScrollProgress: () -> Float = { 0f }
+    val scrollProgressState = mutableFloatStateOf(0f)
     var activeLetter by mutableStateOf<Char?>(null)
 }
 
@@ -123,6 +124,7 @@ fun AppListScreen(
 
     var viewportHeightPx by remember { mutableFloatStateOf(1f) }
     val scrollPos = remember { ScrollPosTracker() }
+    val localScrollProgress = remember { mutableFloatStateOf(0f) }
 
     // Pre-warm all visible app icons in background IO pool so rapid A-Z scrubbing hits LruCache in 0ms
     LaunchedEffect(
@@ -259,13 +261,7 @@ fun AppListScreen(
         if (scrollBridge != null) {
             if (settings.appViewLayout == AppViewLayoutOption.LIST) {
                 scrollBridge.getScrollProgress = {
-                    if (rows.isEmpty()) 0f
-                    else {
-                        val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
-                        val firstIdx = scrollPos.index.coerceIn(0, rows.lastIndex)
-                        val currentPx = cumulativeTopsPx[firstIdx] + scrollPos.offsetPx
-                        (currentPx / scrollable).coerceIn(0f, 1f)
-                    }
+                    scrollBridge.scrollProgressState.floatValue
                 }
                 scrollBridge.onFractionScroll = { fraction ->
                     val lm = layoutManagerRef
@@ -283,6 +279,7 @@ fun AppListScreen(
                             lm.scrollToPositionWithOffset(lo, -offsetPx)
                             scrollPos.index = lo
                             scrollPos.offsetPx = offsetPx
+                            scrollBridge.scrollProgressState.floatValue = fraction.coerceIn(0f, 1f)
                         }
                         val newLetter = when (val r = rows[lo]) {
                             is AppListRow.Header -> r.letter
@@ -299,6 +296,8 @@ fun AppListScreen(
                         layoutManagerRef?.scrollToPositionWithOffset(idx, 0)
                         scrollPos.index = idx
                         scrollPos.offsetPx = 0
+                        val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
+                        scrollBridge.scrollProgressState.floatValue = (cumulativeTopsPx[idx] / scrollable).coerceIn(0f, 1f)
                         if (scrollBridge.activeLetter != ch) {
                             scrollBridge.activeLetter = ch
                         }
@@ -415,7 +414,11 @@ fun AppListScreen(
 
                 when (settings.appViewLayout) {
                     AppViewLayoutOption.LIST -> {
-                        // Native Android RecyclerView for extreme 60fps locked scroll performance
+                        val latestRows = androidx.compose.runtime.rememberUpdatedState(rows)
+                        val latestCumTops = androidx.compose.runtime.rememberUpdatedState(cumulativeTopsPx)
+                        val latestTotalH = androidx.compose.runtime.rememberUpdatedState(totalContentHeightPx)
+                        val latestViewportH = androidx.compose.runtime.rememberUpdatedState(viewportHeightPx)
+                        // Native Android RecyclerView for extreme 60/90fps locked scroll + live draw-only thumb sync
                         AndroidView(
                             factory = { ctx ->
                                 RecyclerView(ctx).apply {
@@ -432,11 +435,28 @@ fun AppListScreen(
                                     setPadding(0, 0, 0, (32 * ctx.resources.displayMetrics.density).toInt())
                                     addOnScrollListener(object : RecyclerView.OnScrollListener() {
                                         override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                                            val curRows = latestRows.value
+                                            if (curRows.isEmpty()) return
                                             val first = lm.findFirstVisibleItemPosition()
-                                            if (first >= 0) {
-                                                scrollPos.index = first
+                                            if (first in curRows.indices) {
                                                 val topView = lm.findViewByPosition(first)
-                                                scrollPos.offsetPx = -(topView?.top ?: 0)
+                                                val offPx = -(topView?.top ?: 0)
+                                                scrollPos.index = first
+                                                scrollPos.offsetPx = offPx
+                                                val cumTops = latestCumTops.value
+                                                val scrollable = (latestTotalH.value - latestViewportH.value).coerceAtLeast(1f)
+                                                val progress = ((cumTops[first] + offPx) / scrollable).coerceIn(0f, 1f)
+                                                localScrollProgress.floatValue = progress
+                                                if (scrollBridge != null) {
+                                                    scrollBridge.scrollProgressState.floatValue = progress
+                                                    val ch = when (val r = curRows[first]) {
+                                                        is AppListRow.Header -> r.letter
+                                                        is AppListRow.Entry -> r.app.alphabetBucket
+                                                    }
+                                                    if (scrollBridge.activeLetter != ch) {
+                                                        scrollBridge.activeLetter = ch
+                                                    }
+                                                }
                                             }
                                         }
                                     })
@@ -491,10 +511,7 @@ fun AppListScreen(
                         sensitivity = settings.alphabetSensitivity,
                         isOnRight = scrubberOnRight,
                         scrollProgress = {
-                            val scrollable = (totalContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
-                            val firstIdx = scrollPos.index.coerceIn(0, rows.lastIndex)
-                            val currentPx = cumulativeTopsPx[firstIdx] + scrollPos.offsetPx
-                            (currentPx / scrollable).coerceIn(0f, 1f)
+                            localScrollProgress.floatValue
                         },
                         onFractionChanged = { fraction ->
                             val lm = layoutManagerRef ?: return@AlphabetScrubber
