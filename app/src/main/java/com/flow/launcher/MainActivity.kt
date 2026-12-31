@@ -1,0 +1,371 @@
+package com.flow.launcher
+
+import android.Manifest
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.flow.launcher.core.designsystem.FlowLauncherTheme
+import com.flow.launcher.core.preferences.AppSortOrder
+import com.flow.launcher.feature.applist.AppListScreen
+import com.flow.launcher.feature.folders.AppContextMenuSheet
+import com.flow.launcher.feature.folders.FolderPopupSheet
+import com.flow.launcher.feature.folders.QuickPanelSheet
+import com.flow.launcher.feature.folders.WidgetPickerSheet
+import com.flow.launcher.feature.home.HomeScreen
+import com.flow.launcher.feature.home.LauncherDestination
+import com.flow.launcher.feature.home.LauncherEffect
+import com.flow.launcher.feature.home.LauncherViewModel
+import com.flow.launcher.feature.onboarding.OnboardingScreen
+import com.flow.launcher.feature.search.SearchScreen
+import com.flow.launcher.feature.settings.SettingsScreen
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : AppCompatActivity() {
+
+    private val viewModel: LauncherViewModel by viewModels()
+
+    private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var pendingWidgetProvider: AppWidgetProviderInfo? = null
+
+    private val defaultLauncherResult = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshEnvironmentState()
+    }
+
+    private val calendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.refreshEnvironmentState()
+    }
+
+    private val bindWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        val info = pendingWidgetProvider
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetProvider = null
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetBound(id, info)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetAddCancelled(id)
+        }
+    }
+
+    private val configureWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetProvider = null
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetConfigured(id)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.onWidgetAddCancelled(id)
+        }
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) viewModel.exportBackup(uri)
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importBackup(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val state = viewModel.uiState.value
+                when {
+                    state.selectedAppForMenu != null -> viewModel.dismissAppMenu()
+                    state.openFolder != null -> viewModel.openFolder(null)
+                    state.showQuickPanel -> viewModel.toggleQuickPanel(false)
+                    state.showWidgetPicker -> viewModel.setShowWidgetPicker(false)
+                    state.destination != LauncherDestination.HOME &&
+                        state.destination != LauncherDestination.ONBOARDING -> {
+                        viewModel.returnHome()
+                    }
+                    // On Home screen: do not exit the launcher
+                }
+            }
+        })
+
+        setContent {
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            var appListInitialLetter by remember { mutableStateOf<Char?>(null) }
+
+            LaunchedEffect(Unit) {
+                viewModel.effects.collect { effect ->
+                    handleEffect(effect)
+                }
+            }
+
+            FlowLauncherTheme(
+                settings = state.settings,
+                wallpaperDark = state.isWallpaperDark
+            ) {
+                when (state.destination) {
+                    LauncherDestination.ONBOARDING -> {
+                        OnboardingScreen(
+                            state = state,
+                            onSelectLanguage = viewModel::setLanguage,
+                            onSelectTheme = { preset ->
+                                viewModel.updateSettings { it.copy(themePreset = preset) }
+                            },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onSelectHandedness = { h ->
+                                viewModel.updateSettings { it.copy(handedness = h) }
+                            },
+                            onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
+                            onOpenNotificationAccess = viewModel::openNotificationAccess,
+                            onRequestCalendarPermission = viewModel::requestCalendarPermission,
+                            onOpenUsageAccess = viewModel::openUsageAccess,
+                            onComplete = viewModel::completeOnboarding
+                        )
+                    }
+
+                    LauncherDestination.HOME -> {
+                        HomeScreen(
+                            state = state,
+                            iconCache = viewModel.iconCache,
+                            widgetHostManager = viewModel.widgetHostManager,
+                            onAppClick = { viewModel.launchApp(it) },
+                            onAppLongClick = viewModel::openAppMenu,
+                            onFolderClick = { viewModel.openFolder(it.id) },
+                            onOpenAppListAtLetter = { letter ->
+                                appListInitialLetter = letter
+                                viewModel.navigateTo(LauncherDestination.APP_LIST)
+                            },
+                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                            onOpenQuickPanel = { viewModel.toggleQuickPanel(true) },
+                            onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
+                            onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
+                            onRemoveWidget = viewModel::removeWidget,
+                            onMediaPlayPause = viewModel::mediaPlayPause,
+                            onMediaNext = viewModel::mediaNext,
+                            onMediaPrev = viewModel::mediaPrevious,
+                            onGestureSwipeUp = { viewModel.executeGesture(state.settings.swipeUpAction) },
+                            onGestureSwipeDown = { viewModel.executeGesture(state.settings.swipeDownAction) },
+                            onGestureSwipeLeft = { viewModel.executeGesture(state.settings.swipeLeftAction) },
+                            onGestureSwipeRight = { viewModel.executeGesture(state.settings.swipeRightAction) },
+                            onGestureDoubleTap = { viewModel.executeGesture(state.settings.doubleTapAction) },
+                            onGestureLongPress = { viewModel.executeGesture(state.settings.longPressHomeAction) },
+                            onToggleFocusMode = {
+                                viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
+                            }
+                        )
+                    }
+
+                    LauncherDestination.APP_LIST -> {
+                        AppListScreen(
+                            state = state,
+                            initialLetter = appListInitialLetter,
+                            iconCache = viewModel.iconCache,
+                            onAppClick = { viewModel.launchApp(it) },
+                            onAppLongClick = viewModel::openAppMenu,
+                            onToggleSortOrder = {
+                                val next = if (state.settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
+                                    AppSortOrder.FREQUENCY
+                                } else AppSortOrder.ALPHABETICAL
+                                viewModel.updateSettings { it.copy(appSortOrder = next) }
+                            },
+                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                            onBack = {
+                                appListInitialLetter = null
+                                viewModel.returnHome()
+                            }
+                        )
+                    }
+
+                    LauncherDestination.SEARCH -> {
+                        SearchScreen(
+                            state = state,
+                            iconCache = viewModel.iconCache,
+                            onQueryChange = viewModel::updateSearchQuery,
+                            onAppClick = { viewModel.launchApp(it, fromSearch = true) },
+                            onAppLongClick = viewModel::openAppMenu,
+                            onClearHistory = viewModel::clearSearchHistory,
+                            onBack = viewModel::returnHome
+                        )
+                    }
+
+                    LauncherDestination.SETTINGS -> {
+                        SettingsScreen(
+                            state = state,
+                            viewModel = viewModel,
+                            onExportBackup = { exportBackupLauncher.launch("flow-launcher-backup.json") },
+                            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                            onBack = viewModel::returnHome
+                        )
+                    }
+                }
+
+                // Overlays: Context Menu, Pop-up Folder, Quick Panel, Widget Picker
+                state.selectedAppForMenu?.let { app ->
+                    AppContextMenuSheet(
+                        app = app,
+                        shortcuts = state.selectedAppShortcuts,
+                        notifications = state.notificationsByPackage[app.packageName].orEmpty(),
+                        folders = state.folders,
+                        hideSensitive = state.settings.hideSensitiveNotificationContent,
+                        onDismiss = viewModel::dismissAppMenu,
+                        onOpen = { viewModel.launchApp(app) },
+                        onToggleFavorite = { viewModel.toggleFavorite(app) },
+                        onRename = { newName -> viewModel.renameApp(app, newName) },
+                        onHide = { viewModel.setAppHidden(app, true) },
+                        onToggleDistracting = { viewModel.setAppDistracting(app, !app.isDistracting) },
+                        onAppInfo = { viewModel.openAppInfo(app) },
+                        onUninstall = { viewModel.requestUninstall(app) },
+                        onAddToFolder = { fid -> viewModel.addAppToFolder(fid, app.id) },
+                        onCreateFolderWithApp = { name -> viewModel.createFolder(name, app.id) },
+                        onLaunchShortcut = viewModel::launchShortcut,
+                        onOpenNotification = { viewModel.openNotification(it); viewModel.dismissAppMenu() },
+                        onDismissNotification = viewModel::dismissNotification,
+                        onReplyNotification = viewModel::replyNotification
+                    )
+                }
+
+                state.openFolder?.let { folder ->
+                    FolderPopupSheet(
+                        folder = folder,
+                        allApps = state.allApps,
+                        settings = state.settings,
+                        iconCache = viewModel.iconCache,
+                        notificationsByPkg = state.notificationsByPackage,
+                        onDismiss = { viewModel.openFolder(null) },
+                        onAppClick = { viewModel.launchApp(it) },
+                        onRemoveApp = { appKey -> viewModel.removeAppFromFolder(folder.id, appKey) },
+                        onDeleteFolder = { viewModel.deleteFolder(folder.id) }
+                    )
+                }
+
+                if (state.showQuickPanel) {
+                    QuickPanelSheet(
+                        state = state,
+                        onDismiss = { viewModel.toggleQuickPanel(false) },
+                        onToggleFocusMode = {
+                            viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
+                        },
+                        onOpenWidgetPicker = { viewModel.setShowWidgetPicker(true) },
+                        onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
+                        onCreateFolder = { name -> viewModel.createFolder(name) },
+                        onOpenFolder = { folder -> viewModel.openFolder(folder.id) },
+                        onOpenNotification = viewModel::openNotification
+                    )
+                }
+
+                if (state.showWidgetPicker) {
+                    val providers = remember { viewModel.widgetHostManager.getInstalledProviders() }
+                    WidgetPickerSheet(
+                        providers = providers,
+                        onSelect = { info -> viewModel.onWidgetProviderSelected(info) },
+                        onDismiss = { viewModel.setShowWidgetPicker(false) }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.widgetHostManager.startListening()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshEnvironmentState()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.widgetHostManager.stopListening()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            viewModel.returnHome()
+        }
+    }
+
+    private fun handleEffect(effect: LauncherEffect) {
+        when (effect) {
+            is LauncherEffect.Toast -> {
+                Toast.makeText(this, effect.message, Toast.LENGTH_SHORT).show()
+            }
+            LauncherEffect.RequestDefaultLauncher -> {
+                runCatching {
+                    defaultLauncherResult.launch(viewModel.defaultLauncherHelper.createRequestDefaultLauncherIntent())
+                }
+            }
+            LauncherEffect.OpenNotificationAccessSettings -> {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            }
+            LauncherEffect.OpenUsageAccessSettings -> {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                }
+            }
+            LauncherEffect.OpenAccessibilitySettings -> {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            }
+            LauncherEffect.RequestCalendarPermission -> {
+                calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+            }
+            LauncherEffect.ExpandStatusBar -> {
+                Toast.makeText(this, "Enable Accessibility Service to expand notifications via gesture", Toast.LENGTH_SHORT).show()
+            }
+            is LauncherEffect.BindWidget -> {
+                pendingWidgetId = effect.appWidgetId
+                pendingWidgetProvider = effect.provider
+                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, effect.appWidgetId)
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, effect.provider.provider)
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, effect.provider.profile)
+                }
+                runCatching { bindWidgetLauncher.launch(intent) }
+                    .onFailure { viewModel.onWidgetAddCancelled(effect.appWidgetId) }
+            }
+            is LauncherEffect.ConfigureWidget -> {
+                pendingWidgetId = effect.appWidgetId
+                pendingWidgetProvider = effect.provider
+                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                    component = effect.provider.configure
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, effect.appWidgetId)
+                }
+                runCatching { configureWidgetLauncher.launch(intent) }
+                    .onFailure { viewModel.onWidgetAddCancelled(effect.appWidgetId) }
+            }
+        }
+    }
+}

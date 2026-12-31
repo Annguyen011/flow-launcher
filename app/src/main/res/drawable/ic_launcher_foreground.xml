@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist Flow wave monogram -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,36 C34,32.69 36.69,30 40,30 L70,30 C73.31,30 76,32.69 76,36 C76,39.31 73.31,42 70,42 L46,42 L46,50 L64,50 C67.31,50 70,52.69 70,56 C70,59.31 67.31,62 64,62 L46,62 L46,74 C46,77.31 43.31,80 40,80 C36.69,80 34,77.31 34,74 Z" />
+    <path
+        android:fillColor="#64B5F6"
+        android:pathData="M68,68 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+</vector>

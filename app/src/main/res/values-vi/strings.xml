@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Flow Launcher</string>
+    <string name="notification_listener_label">Thông báo Flow Launcher</string>
+    <string name="accessibility_service_label">Khóa màn hình Flow Launcher</string>
+    <string name="accessibility_service_description">Dịch vụ tùy chọn chỉ dùng để khóa màn hình khi bạn thực hiện cử chỉ đã cấu hình. Flow Launcher không đọc nội dung màn hình.</string>
+
+    <!-- Navigation & Common -->
+    <string name="search_apps_hint">Tìm kiếm ứng dụng…</string>
+    <string name="all_apps">Tất cả ứng dụng</string>
+    <string name="favorites">Yêu thích</string>
+    <string name="settings">Cài đặt</string>
+    <string name="cancel">Hủy</string>
+    <string name="save">Lưu</string>
+    <string name="delete">Xóa</string>
+    <string name="done">Xong</string>
+    <string name="skip">Bỏ qua</string>
+    <string name="next">Tiếp theo</string>
+    <string name="back">Quay lại</string>
+    <string name="open">Mở</string>
+    <string name="close">Đóng</string>
+    <string name="reset">Đặt lại</string>
+    <string name="enabled">Đã bật</string>
+    <string name="disabled">Đã tắt</string>
+    <string name="grant_permission">Cấp quyền</string>
+    <string name="permission_granted">Đã cấp quyền</string>
+    <string name="permission_not_granted">Chưa cấp quyền</string>
+
+    <!-- Context Menu -->
+    <string name="menu_open">Mở ứng dụng</string>
+    <string name="menu_app_info">Thông tin ứng dụng</string>
+    <string name="menu_add_favorite">Thêm vào yêu thích</string>
+    <string name="menu_remove_favorite">Xóa khỏi yêu thích</string>
+    <string name="menu_rename">Đổi tên</string>
+    <string name="menu_change_icon">Đổi biểu tượng</string>
+    <string name="menu_hide_app">Ẩn khỏi launcher</string>
+    <string name="menu_unhide_app">Hiện lại trong launcher</string>
+    <string name="menu_add_to_folder">Thêm vào thư mục</string>
+    <string name="menu_uninstall">Gỡ cài đặt</string>
+    <string name="menu_shortcuts">Lối tắt ứng dụng</string>
+    <string name="menu_notifications">Thông báo</string>
+    <string name="menu_focus_distracting">Đánh dấu gây mất tập trung</string>
+    <string name="menu_focus_allow">Bỏ đánh dấu mất tập trung</string>
+
+    <!-- Home & Widgets -->
+    <string name="quick_access">Truy cập nhanh</string>
+    <string name="no_favorites_yet">Nhấn giữ bất kỳ ứng dụng nào để thêm vào Yêu thích</string>
+    <string name="set_default_launcher">Đặt làm Launcher mặc định</string>
+    <string name="default_launcher_active">Flow Launcher đang là màn hình chính mặc định</string>
+    <string name="widgets">Tiện ích</string>
+    <string name="add_widget">Thêm tiện ích</string>
+    <string name="no_upcoming_events">Không có sự kiện nào hôm nay</string>
+    <string name="weather_unavailable">Thời tiết ngoại tuyến</string>
+    <string name="battery_charging">Đang sạc</string>
+    <string name="battery_saver">Tiết kiệm pin</string>
+    <string name="focus_mode_active">Chế độ tập trung</string>
+    <string name="reply_hint">Trả lời…</string>
+    <string name="send">Gửi</string>
+    <string name="dismiss">Xóa</string>
+    <string name="create_folder">Thư mục mới</string>
+    <string name="folder_name_hint">Tên thư mục</string>
+    <string name="rename_app_hint">Tên hiển thị mới</string>
+
+    <!-- Settings Categories -->
+    <string name="settings_search_hint">Tìm kiếm cài đặt…</string>
+    <string name="cat_appearance">Giao diện</string>
+    <string name="cat_home_screen">Màn hình chính</string>
+    <string name="cat_applications">Ứng dụng</string>
+    <string name="cat_favorites">Yêu thích</string>
+    <string name="cat_alphabet">Điều hướng bảng chữ cái</string>
+    <string name="cat_search">Tìm kiếm</string>
+    <string name="cat_gestures">Cử chỉ</string>
+    <string name="cat_widgets">Tiện ích</string>
+    <string name="cat_notifications">Thông báo</string>
+    <string name="cat_privacy">Quyền riêng tư</string>
+    <string name="cat_wellbeing">Sức khỏe số</string>
+    <string name="cat_language">Ngôn ngữ</string>
+    <string name="cat_backup">Sao lưu &amp; Khôi phục</string>
+    <string name="cat_advanced">Cài đặt nâng cao</string>
+    <string name="cat_about">Giới thiệu</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome">Chào mừng đến Flow Launcher</string>
+    <string name="onboarding_subtitle">Tối giản, siêu nhẹ và tối ưu thao tác một tay.</string>
+    <string name="onboarding_language">Chọn ngôn ngữ</string>
+    <string name="onboarding_theme">Chọn chủ đề</string>
+    <string name="onboarding_favorites">Chọn ứng dụng yêu thích</string>
+    <string name="onboarding_handedness">Chọn tay thuận</string>
+    <string name="onboarding_gestures">Hướng dẫn cử chỉ</string>
+    <string name="onboarding_default">Đặt làm Launcher mặc định</string>
+    <string name="onboarding_permissions">Quyền tùy chọn</string>
+    <string name="get_started">Bắt đầu</string>
+</resources>
