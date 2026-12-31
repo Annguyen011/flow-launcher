@@ -228,7 +228,8 @@ fun AppListScreen(
             iconGapPx = iconGapPx,
             showIcons = showIcons,
             textSizeSp = 15.5f * settings.fontScale.coerceIn(0.85f, 1.3f),
-            hapticEnabled = settings.hapticFeedback
+            hapticEnabled = settings.hapticFeedback,
+            styleSignature = "${settings.themePreset}|${settings.focusProfile}|${settings.useThemeIcons}|${settings.smartIconStyle}|${settings.iconShape}|${settings.iconPackPackage}"
         )
     }
 
@@ -554,6 +555,8 @@ private class FastAppRecyclerAdapter(
         setHasStableIds(true)
     }
 
+    private var lastStyleSignature: String = ""
+
     fun updateData(
         newRows: List<AppListRow>,
         headerColor: Int,
@@ -565,8 +568,24 @@ private class FastAppRecyclerAdapter(
         iconGapPx: Int,
         showIcons: Boolean,
         textSizeSp: Float,
-        hapticEnabled: Boolean
+        hapticEnabled: Boolean,
+        styleSignature: String = ""
     ) {
+        if (this.rows == newRows &&
+            this.headerColor == headerColor &&
+            this.textColor == textColor &&
+            this.headerHeightPx == headerHeightPx &&
+            this.rowHeightPx == rowHeightPx &&
+            this.iconSizePx == iconSizePx &&
+            this.horizontalPadPx == horizontalPadPx &&
+            this.iconGapPx == iconGapPx &&
+            this.showIcons == showIcons &&
+            this.textSizeSp == textSizeSp &&
+            this.hapticEnabled == hapticEnabled &&
+            this.lastStyleSignature == styleSignature
+        ) {
+            return
+        }
         this.rows = newRows
         this.headerColor = headerColor
         this.textColor = textColor
@@ -578,6 +597,7 @@ private class FastAppRecyclerAdapter(
         this.showIcons = showIcons
         this.textSizeSp = textSizeSp
         this.hapticEnabled = hapticEnabled
+        this.lastStyleSignature = styleSignature
         notifyDataSetChanged()
     }
 

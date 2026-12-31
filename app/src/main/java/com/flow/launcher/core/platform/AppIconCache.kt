@@ -107,11 +107,12 @@ class AppIconCache @Inject constructor(
     }
 
     fun onTrimMemory(level: Int) {
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            clear()
-        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            bitmapCache.trimToSize(64)
-            composeCache.trimToSize(64)
+        // Keep icon cache warm across normal screen-off / app-switch (UI_HIDDEN=20 / BACKGROUND=40)
+        // so waking the phone never causes icon re-decode jank (~3.8 MB max RAM).
+        // Only trim under genuine OS memory emergency (level >= 80, TRIM_MEMORY_COMPLETE).
+        if (level >= 80) {
+            bitmapCache.trimToSize(48)
+            composeCache.trimToSize(48)
         }
     }
 

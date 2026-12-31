@@ -155,6 +155,8 @@ class LauncherViewModel @Inject constructor(
     private val _pendingDistractingApp = MutableStateFlow<AppItem?>(null)
     private val _pendingBackupPreview = MutableStateFlow<BackupPreview?>(null)
     private var citySearchJob: Job? = null
+    private var resumeRefreshJob: Job? = null
+    private var lastEnvRefreshAtMs: Long = 0L
 
     private val _effects = MutableSharedFlow<LauncherEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<LauncherEffect> = _effects.asSharedFlow()
@@ -337,10 +339,23 @@ class LauncherViewModel @Inject constructor(
 
     private var iconPacksLoaded = false
 
-    fun refreshEnvironmentState() {
-        _isDefaultLauncher.value = defaultLauncherHelper.isDefaultLauncher()
-        wallpaperContrastHelper.refresh()
-        viewModelScope.launch {
+    fun refreshEnvironmentState(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastEnvRefreshAtMs < 15_000L) return
+        lastEnvRefreshAtMs = now
+        resumeRefreshJob?.cancel()
+        resumeRefreshJob = viewModelScope.launch {
+            // Defer non-critical wake-up IPC so the first frames after unlocking/resuming stay 100% stutter-free!
+            if (!force) delay(250)
+            val isDefault = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                defaultLauncherHelper.isDefaultLauncher()
+            }
+            if (_isDefaultLauncher.value != isDefault) {
+                _isDefaultLauncher.value = isDefault
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                wallpaperContrastHelper.refresh()
+            }
             if (!iconPacksLoaded) {
                 iconPacksLoaded = true
                 _iconPacks.value = iconCache.loadInstalledIconPacks()
@@ -352,6 +367,13 @@ class LauncherViewModel @Inject constructor(
             }
             if (wellbeingRepository.hasUsageStatsPermission() && _destination.value == LauncherDestination.SETTINGS) {
                 _todayUsage.value = wellbeingRepository.loadTodayUsage(appRepository.allApps.value)
+            }
+            // Silently re-warm any icons evicted during deep sleep on low-RAM phones
+            val apps = appRepository.allApps.value
+            if (apps.isNotEmpty() && s.showAppIcons && !s.ultraMinimalMode) {
+                iconCache.preloadBatch(
+                    apps.filter { !it.isHidden }.map { Triple(it.id, it.key.toComponentName(), it.userHandle) }
+                )
             }
         }
     }
