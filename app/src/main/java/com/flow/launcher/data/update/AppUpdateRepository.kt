@@ -3,6 +3,8 @@ package com.flow.launcher.data.update
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -26,11 +28,29 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class UpdateVisualKind {
+    IMAGE_URL,
+    HOME_LAYOUT,
+    RECENTS_SYNC,
+    AVATAR_THEME,
+    AUTO_UPDATE,
+    PERFORMANCE,
+    PRIVACY_VAULT,
+    GENERAL
+}
+
+data class UpdateVisualSlide(
+    val title: String,
+    val kind: UpdateVisualKind,
+    val imageUrl: String? = null
+)
+
 data class AppUpdateInfo(
     val versionName: String,
     val tagName: String,
     val title: String,
     val releaseNotes: String,
+    val visualSlides: List<UpdateVisualSlide> = emptyList(),
     val downloadUrl: String,
     val assetName: String,
     val assetSizeBytes: Long,
@@ -144,6 +164,7 @@ class AppUpdateRepository @Inject constructor(
         var apkName: String? = null
         var apkSize = 0L
         var shaUrl: String? = null
+        val imageAssets = mutableListOf<Pair<String, String>>()
 
         for (item in assets) {
             val obj = item as? JsonObject ?: continue
@@ -161,6 +182,14 @@ class AppUpdateRepository @Inject constructor(
                 apkUrl = dl
                 apkName = name
                 apkSize = size
+            } else if (
+                (name.endsWith(".png", ignoreCase = true) ||
+                    name.endsWith(".jpg", ignoreCase = true) ||
+                    name.endsWith(".jpeg", ignoreCase = true) ||
+                    name.endsWith(".webp", ignoreCase = true)) &&
+                isTrustedImageUrl(dl)
+            ) {
+                imageAssets.add(name to dl)
             }
         }
 
@@ -177,11 +206,14 @@ class AppUpdateRepository @Inject constructor(
             fetchTextBounded(url, 64 * 1024)?.let { txt -> extractSha256ForFile(txt, apkName) }
         }
 
+        val rawBody = root["body"]?.jsonPrimitive?.contentOrNull?.take(3_000).orEmpty()
+        val slides = parseVisualSlides(rawBody, imageAssets)
         val info = AppUpdateInfo(
             versionName = remoteVersion,
             tagName = tagName,
             title = root["name"]?.jsonPrimitive?.contentOrNull?.take(120) ?: "Flow Launcher $tagName",
-            releaseNotes = root["body"]?.jsonPrimitive?.contentOrNull?.take(1_200).orEmpty(),
+            releaseNotes = rawBody.take(1_200),
+            visualSlides = slides,
             downloadUrl = apkUrl,
             assetName = apkName,
             assetSizeBytes = apkSize,
@@ -190,6 +222,51 @@ class AppUpdateRepository @Inject constructor(
                 ?: "https://github.com/Annguyen011/flow-launcher/releases/latest"
         )
         AppUpdateState.UpdateAvailable(info)
+    }
+
+    /**
+     * Safely downloads and downscales an official GitHub preview image for the visual What's New carousel.
+     */
+    suspend fun loadPreviewBitmap(imageUrl: String): Bitmap? = withContext(Dispatchers.IO) {
+        if (!isTrustedImageUrl(imageUrl)) return@withContext null
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            if (conn.responseCode !in 200..299) return@withContext null
+            val bytes = ByteArrayOutputStream()
+            conn.inputStream.use { input ->
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_PREVIEW_IMAGE_BYTES) return@withContext null
+                    bytes.write(buf, 0, n)
+                }
+            }
+            val raw = bytes.toByteArray()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 720 || bounds.outHeight / (sample * 2) >= 720) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, opts)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     suspend fun downloadAndVerifyUpdate(
@@ -355,6 +432,94 @@ class AppUpdateRepository @Inject constructor(
         private const val USER_AGENT = "FlowLauncher-Android-Updater"
         private const val MAX_METADATA_BYTES = 512 * 1024
         private const val MAX_APK_BYTES = 30L * 1024L * 1024L
+        private const val MAX_PREVIEW_IMAGE_BYTES = 2 * 1024 * 1024
+        private val MARKDOWN_IMAGE_REGEX = Regex("!\\[([^\\]]*)]\\((https://[^)\\s]+)\\)")
+
+        fun isTrustedImageUrl(url: String): Boolean {
+            return url.startsWith("https://github.com/Annguyen011/flow-launcher/") ||
+                url.startsWith("https://raw.githubusercontent.com/Annguyen011/flow-launcher/") ||
+                url.startsWith("https://user-images.githubusercontent.com/") ||
+                url.startsWith("https://github.com/user-attachments/assets/")
+        }
+
+        /**
+         * Turns a GitHub Release body + optional image assets into a short visual slide deck
+         * (zero long paragraphs — only preview images / bespoke UI illustrations + short 3-6 word titles).
+         */
+        fun parseVisualSlides(
+            releaseNotes: String,
+            imageAssets: List<Pair<String, String>> = emptyList()
+        ): List<UpdateVisualSlide> {
+            val slides = mutableListOf<UpdateVisualSlide>()
+
+            // 1. Attached preview images on the GitHub Release (e.g., preview-home.png)
+            imageAssets.take(4).forEach { (name, url) ->
+                val cleanTitle = name.substringBeforeLast('.')
+                    .removePrefix("preview-")
+                    .removePrefix("preview_")
+                    .replace('-', ' ')
+                    .replace('_', ' ')
+                    .trim()
+                    .replaceFirstChar { it.uppercase() }
+                    .take(36)
+                    .ifBlank { "Tính năng mới" }
+                slides.add(UpdateVisualSlide(title = cleanTitle, kind = UpdateVisualKind.IMAGE_URL, imageUrl = url))
+            }
+
+            // 2. Embedded markdown images in release notes: ![Caption](https://...)
+            for (match in MARKDOWN_IMAGE_REGEX.findAll(releaseNotes)) {
+                if (slides.size >= 4) break
+                val caption = match.groupValues[1].trim().take(36).ifBlank { "Xem trước" }
+                val url = match.groupValues[2].trim()
+                if (isTrustedImageUrl(url) && slides.none { it.imageUrl == url }) {
+                    slides.add(UpdateVisualSlide(title = caption, kind = UpdateVisualKind.IMAGE_URL, imageUrl = url))
+                }
+            }
+
+            // 3. Extract concise visual feature highlights from bullet lines (when fewer than 3 image slides)
+            if (slides.isEmpty()) {
+                val bulletLines = releaseNotes.lineSequence()
+                    .map { it.trim() }
+                    .filter { it.startsWith("- ") || it.startsWith("* ") }
+                    .filterNot { it.contains("SHA-256", ignoreCase = true) || it.contains("DN:", ignoreCase = true) }
+                    .toList()
+
+                for (line in bulletLines) {
+                    if (slides.size >= 4) break
+                    val stripped = line.removePrefix("- ").removePrefix("* ")
+                        .replace("**", "")
+                        .replace("`", "")
+                        .substringBefore(":")
+                        .substringBefore("—")
+                        .substringBefore("(")
+                        .trim()
+                    if (stripped.length < 4) continue
+                    val shortTitle = stripped.take(38).trim()
+                    val kind = classifyHighlightKind(line)
+                    if (slides.none { it.title.equals(shortTitle, ignoreCase = true) }) {
+                        slides.add(UpdateVisualSlide(title = shortTitle, kind = kind))
+                    }
+                }
+            }
+
+            if (slides.isEmpty()) {
+                slides.add(UpdateVisualSlide(title = "Cải thiện & Sửa lỗi", kind = UpdateVisualKind.AUTO_UPDATE))
+            }
+            return slides.take(4)
+        }
+
+        private fun classifyHighlightKind(text: String): UpdateVisualKind {
+            val l = text.lowercase()
+            return when {
+                l.contains("avatar") || l.contains("đại diện") || l.contains("theme") || l.contains("giao diện") -> UpdateVisualKind.AVATAR_THEME
+                l.contains("đa nhiệm") || l.contains("recents") || l.contains("multi") || l.contains("media") || l.contains("nhạc") -> UpdateVisualKind.RECENTS_SYNC
+                l.contains("kéo thẻ") || l.contains("đồng hồ") || l.contains("home") || l.contains("màn hình chính") -> UpdateVisualKind.HOME_LAYOUT
+                l.contains("cập nhật") || l.contains("update") || l.contains("dọn") || l.contains("xóa file") || l.contains("apk") -> UpdateVisualKind.AUTO_UPDATE
+                l.contains("nhanh") || l.contains("mượt") || l.contains("ram") || l.contains("pin") || l.contains("tối ưu") -> UpdateVisualKind.PERFORMANCE
+                l.contains("ẩn") || l.contains("vault") || l.contains("bảo mật") || l.contains("quyền") -> UpdateVisualKind.PRIVACY_VAULT
+                else -> UpdateVisualKind.GENERAL
+            }
+        }
 
         fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
             val remoteParts = parseSemver(remoteVersion)

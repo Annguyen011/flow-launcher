@@ -15,6 +15,7 @@ import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.SmartIconStyle
 import com.flow.launcher.data.notifications.NotificationBridge
 import com.flow.launcher.data.update.AppUpdateRepository
+import com.flow.launcher.data.update.UpdateVisualKind
 import com.flow.launcher.feature.settings.StealthVaultCrypto
 import com.flow.launcher.feature.settings.ThemeStudioCodec
 import com.flow.launcher.data.apps.AppRepository
@@ -242,5 +243,17 @@ class V110StabilityAndFeatureTests {
             AppUpdateRepository.extractSha256ForFile(sampleSums, "FlowLauncher-v1.2.2-release-signed.apk")
         )
         assertNull(AppUpdateRepository.extractSha256ForFile(sampleSums, "missing.apk"))
+
+        val notes = """
+            ## Release v1.2.6
+            - **Kéo thẻ trực tiếp trên Home**: Sắp xếp bố cục màn hình chính dễ dàng.
+            - **Đổi ảnh đại diện & Theme nhanh**: Chọn ảnh cá nhân từ máy.
+            - **Tự động dọn file APK**: Giữ máy nhẹ sau khi cập nhật.
+        """.trimIndent()
+        val slides = AppUpdateRepository.parseVisualSlides(notes)
+        assertEquals(3, slides.size)
+        assertEquals(UpdateVisualKind.HOME_LAYOUT, slides[0].kind)
+        assertEquals(UpdateVisualKind.AVATAR_THEME, slides[1].kind)
+        assertEquals(UpdateVisualKind.AUTO_UPDATE, slides[2].kind)
     }
 }

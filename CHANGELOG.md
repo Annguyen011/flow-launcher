@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.6] - 2027-01-01
+
+### Added — Visual "What's New" Update Preview Carousel
+- **Visual-First Update Dialog (`UpdateVisualDialog.kt`)**: Replaced text-heavy changelog paragraphs with a sleek swipeable `HorizontalPager` visual preview carousel showing real GitHub Release preview images (`.png`/`.jpg`/`.webp` assets or markdown images) or bespoke vector UI mockup cards with ultra-short 1-line headlines and animated page dots.
+
+---
+
 ## [1.2.5] - 2027-01-01
 
 ### Improved — Automatic Post-Install Update APK Cleanup
