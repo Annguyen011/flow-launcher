@@ -477,6 +477,7 @@ class LauncherViewModel @Inject constructor(
                 _iconPacks.value = iconCache.loadInstalledIconPacks()
             }
             val s = settingsRepository.getCurrent()
+            builtInWidgetsRepository.refreshBattery()
             if (s.showCalendarWidget) builtInWidgetsRepository.refreshCalendarEvents()
             if (s.showWeatherWidget) {
                 builtInWidgetsRepository.refreshWeather(s.weatherCity, s.weatherLat, s.weatherLon)
@@ -536,6 +537,7 @@ class LauncherViewModel @Inject constructor(
             }
         }
         refreshEnvironmentState(force = false)
+        builtInWidgetsRepository.refreshBattery()
         com.flow.launcher.data.notifications.FlowNotificationListenerService.refreshLiveState()
         if (openedSystemRecents) {
             openedSystemRecents = false
@@ -1307,6 +1309,14 @@ class LauncherViewModel @Inject constructor(
         } else {
             markAwaitingActivityResult(true)
             _effects.tryEmit(LauncherEffect.InstallUpdateApk(apkFilePath))
+        }
+    }
+
+    fun refreshWeatherNow() {
+        viewModelScope.launch {
+            val s = settingsRepository.getCurrent()
+            builtInWidgetsRepository.refreshWeather(s.weatherCity, s.weatherLat, s.weatherLon, force = true)
+            _effects.tryEmit(LauncherEffect.Toast("Đang cập nhật thời tiết (${s.weatherCity})..."))
         }
     }
 

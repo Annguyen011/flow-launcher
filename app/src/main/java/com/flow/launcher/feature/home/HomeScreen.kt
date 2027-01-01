@@ -148,6 +148,7 @@ fun HomeScreen(
     onPickAvatar: () -> Unit = {},
     onClearAvatar: () -> Unit = {},
     onSelectThemePreset: (FlowThemePreset) -> Unit = {},
+    onWeatherClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings = state.settings
@@ -610,7 +611,8 @@ fun HomeScreen(
                                             if (settings.hapticFeedback) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             }
-                                        }
+                                        },
+                                        onWeatherClick = onWeatherClick
                                     )
                                     Spacer(modifier = Modifier.height(FlowSpacing.md))
                                 }

@@ -44,8 +44,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeviceThermostat
@@ -56,7 +54,6 @@ import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.WbCloudy
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,9 +72,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +111,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -125,6 +127,7 @@ fun FlowClockHeader(
     onMediaPrev: () -> Unit,
     onClockClick: () -> Unit,
     onClockLongClick: () -> Unit = {},
+    onWeatherClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
@@ -213,8 +216,8 @@ fun FlowClockHeader(
             }
         }
 
-        // Lucian.lab Editorial Date + Battery + Weather compact status line
-        if (!settings.ultraMinimalMode && (settings.showDate || settings.showBatteryWidget || settings.showWeatherWidget)) {
+        // Date + Dynamic Proportional Battery status line (battery fill accurately matches %!)
+        if (!settings.ultraMinimalMode && (settings.showDate || settings.showBatteryWidget)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(FlowSpacing.sm),
@@ -235,48 +238,42 @@ fun FlowClockHeader(
                     if (settings.showDate) {
                         Text("·", color = flowColors.wallpaperTextSecondary.copy(alpha = 0.5f))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (battery.isCharging) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd,
-                            contentDescription = null,
-                            tint = flowColors.wallpaperTextSecondary,
-                            modifier = Modifier.size(14.dp)
+                    val batteryAccent = when {
+                        battery.isCharging -> Color(0xFF34D399)
+                        battery.percent <= 15 -> Color(0xFFF87171)
+                        battery.percent <= 30 -> Color(0xFFFBBF24)
+                        else -> flowColors.wallpaperTextPrimary
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        DynamicBatteryIcon(
+                            percent = battery.percent,
+                            isCharging = battery.isCharging,
+                            tint = batteryAccent
                         )
-                        Spacer(modifier = Modifier.width(2.dp))
                         Text(
                             text = "${battery.percent}%",
-                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-                            color = flowColors.wallpaperTextSecondary
-                        )
-                    }
-                }
-
-                if (settings.showWeatherWidget) {
-                    Text("·", color = flowColors.wallpaperTextSecondary.copy(alpha = 0.5f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.WbCloudy,
-                            contentDescription = null,
-                            tint = flowColors.wallpaperTextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        val weatherText = if (weather != null) {
-                            val label = BuiltInWidgetsRepository.weatherCodeLabel(weather.weatherCode, isVi)
-                            "${weather.temperatureC.toInt()}° $label"
-                        } else {
-                            stringResource(R.string.weather_unavailable)
-                        }
-                        Text(
-                            text = weatherText,
-                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.6.sp),
-                            color = flowColors.wallpaperTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                letterSpacing = 0.6.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = batteryAccent
                         )
                     }
                 }
             }
+        }
+
+        // High-legibility Weather Glance Pill: bright sun/rain icon + bold temp + condition + H/L range
+        if (!settings.ultraMinimalMode && settings.showWeatherWidget) {
+            Spacer(modifier = Modifier.height(2.dp))
+            WeatherGlancePill(
+                weather = weather,
+                isVi = isVi,
+                onClick = onWeatherClick
+            )
         }
 
         // Lucian.lab Hardware Telemetry Pill (RAM, Storage, Battery Temp, Network)
@@ -820,6 +817,261 @@ fun AppWidgetStackView(
                             )
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Dynamic proportional battery icon whose inner fill width accurately reflects 0%..100%,
+ * with a clean lightning indicator when charging.
+ */
+@Composable
+private fun DynamicBatteryIcon(
+    percent: Int,
+    isCharging: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val fraction = (percent.coerceIn(0, 100)) / 100f
+    Canvas(modifier = modifier.size(width = 24.dp, height = 13.dp)) {
+        val strokePx = 1.4.dp.toPx()
+        val capW = 2.2.dp.toPx()
+        val capH = size.height * 0.44f
+        val bodyW = size.width - capW - 1.dp.toPx()
+        val bodyH = size.height - strokePx
+        val radius = 3.dp.toPx()
+
+        // Outer battery shell
+        drawRoundRect(
+            color = tint.copy(alpha = 0.85f),
+            topLeft = Offset(strokePx / 2f, strokePx / 2f),
+            size = Size(bodyW, bodyH),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = strokePx)
+        )
+
+        // Positive terminal cap on right
+        drawRoundRect(
+            color = tint.copy(alpha = 0.85f),
+            topLeft = Offset(bodyW + strokePx + 0.5f, (size.height - capH) / 2f),
+            size = Size(capW, capH),
+            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+        )
+
+        // Proportional inner charge bar matching exact battery %
+        val pad = strokePx + 1.4.dp.toPx()
+        val maxFillW = (bodyW - pad * 1.6f).coerceAtLeast(0f)
+        val fillW = (maxFillW * fraction).coerceAtLeast(if (percent > 0) 2.dp.toPx() else 0f)
+        if (fillW > 0f) {
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(pad, pad),
+                size = Size(fillW, (size.height - pad * 2f).coerceAtLeast(2f)),
+                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+            )
+        }
+
+        // Crisp lightning bolt overlay when charging
+        if (isCharging) {
+            val cx = bodyW * 0.52f
+            val cy = size.height * 0.5f
+            val bolt = Path().apply {
+                moveTo(cx + 1.2.dp.toPx(), cy - 3.6.dp.toPx())
+                lineTo(cx - 2.2.dp.toPx(), cy + 0.4.dp.toPx())
+                lineTo(cx + 0.2.dp.toPx(), cy + 0.4.dp.toPx())
+                lineTo(cx - 1.2.dp.toPx(), cy + 3.6.dp.toPx())
+                lineTo(cx + 2.2.dp.toPx(), cy - 0.4.dp.toPx())
+                lineTo(cx - 0.2.dp.toPx(), cy - 0.4.dp.toPx())
+                close()
+            }
+            drawPath(path = bolt, color = Color.White)
+        }
+    }
+}
+
+/**
+ * High-legibility Weather Glance Pill:
+ * Displays vivid color-coded sun / cloud / rain / storm icon + bold temperature + condition + H/L range.
+ * 1-tap refreshes weather immediately.
+ */
+@Composable
+private fun WeatherGlancePill(
+    weather: WeatherData?,
+    isVi: Boolean,
+    onClick: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val pillShape = RoundedCornerShape(16.dp)
+
+    Row(
+        modifier = Modifier
+            .clip(pillShape)
+            .background(flowColors.panelSurface.copy(alpha = 0.46f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), pillShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        WeatherConditionIcon(
+            weatherCode = weather?.weatherCode ?: -1,
+            modifier = Modifier.size(26.dp)
+        )
+
+        if (weather != null) {
+            Text(
+                text = "${weather.temperatureC.roundToInt()}°",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                ),
+                color = flowColors.wallpaperTextPrimary
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = BuiltInWidgetsRepository.weatherCodeLabel(weather.weatherCode, isVi),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = flowColors.wallpaperTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "↑${weather.tempMaxC.roundToInt()}°  ↓${weather.tempMinC.roundToInt()}° · ${weather.city}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = flowColors.wallpaperTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Text(
+                text = if (isVi) "Chạm để cập nhật thời tiết" else "Tap to load weather",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                color = flowColors.wallpaperTextPrimary.copy(alpha = 0.9f)
+            )
+        }
+    }
+}
+
+/**
+ * Custom color-coded vector weather icon making Sun, Clouds, Rain, Showers, Fog, and Storm
+ * unmistakably recognizable at a single glance on any wallpaper.
+ */
+@Composable
+private fun WeatherConditionIcon(
+    weatherCode: Int,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sunColor = Color(0xFFFBBF24)
+        val cloudColor = Color(0xFFE2E8F0)
+        val rainColor = Color(0xFF38BDF8)
+        val boltColor = Color(0xFFF59E0B)
+        val snowColor = Color(0xFFBAE6FD)
+
+        fun drawSun(cx: Float, cy: Float, r: Float, withRays: Boolean) {
+            drawCircle(color = sunColor, radius = r, center = Offset(cx, cy))
+            if (withRays) {
+                val rayInner = r * 1.32f
+                val rayOuter = r * 1.72f
+                for (i in 0 until 8) {
+                    val angle = i * (PI / 4.0)
+                    val sx = cx + cos(angle).toFloat() * rayInner
+                    val sy = cy + sin(angle).toFloat() * rayInner
+                    val ex = cx + cos(angle).toFloat() * rayOuter
+                    val ey = cy + sin(angle).toFloat() * rayOuter
+                    drawLine(
+                        color = sunColor,
+                        start = Offset(sx, sy),
+                        end = Offset(ex, ey),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+
+        fun drawCloud(topOffsetY: Float, color: Color = cloudColor) {
+            drawCircle(color = color, radius = w * 0.22f, center = Offset(w * 0.42f, topOffsetY + h * 0.22f))
+            drawCircle(color = color, radius = w * 0.17f, center = Offset(w * 0.66f, topOffsetY + h * 0.28f))
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(w * 0.16f, topOffsetY + h * 0.25f),
+                size = Size(w * 0.68f, h * 0.24f),
+                cornerRadius = CornerRadius(h * 0.14f, h * 0.14f)
+            )
+        }
+
+        when (weatherCode) {
+            0 -> {
+                // Bright clear sun
+                drawSun(w * 0.5f, h * 0.5f, w * 0.23f, withRays = true)
+            }
+            1, 2 -> {
+                // Sun peeking behind crisp white cloud
+                drawSun(w * 0.64f, h * 0.34f, w * 0.18f, withRays = true)
+                drawCloud(topOffsetY = h * 0.26f)
+            }
+            45, 48 -> {
+                // Fog / mist lines beneath cloud
+                drawCloud(topOffsetY = h * 0.12f, color = Color(0xFFCBD5E1))
+                repeat(2) { i ->
+                    val y = h * (0.72f + i * 0.14f)
+                    drawLine(
+                        color = Color(0xFFCBD5E1).copy(alpha = 0.85f),
+                        start = Offset(w * 0.18f, y),
+                        end = Offset(w * 0.82f, y),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            in 51..67, in 80..82 -> {
+                // Cloud + crisp sky-blue raindrops
+                drawCloud(topOffsetY = h * 0.08f, color = Color(0xFFCBD5E1))
+                val dropStroke = 2.dp.toPx()
+                listOf(0.30f, 0.50f, 0.70f).forEachIndexed { idx, xFrac ->
+                    val yTop = h * (0.64f + if (idx == 1) 0.05f else 0f)
+                    drawLine(
+                        color = rainColor,
+                        start = Offset(w * xFrac, yTop),
+                        end = Offset(w * (xFrac - 0.06f), yTop + h * 0.20f),
+                        strokeWidth = dropStroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            in 95..99 -> {
+                // Thunderstorm cloud + amber lightning bolt + rain
+                drawCloud(topOffsetY = h * 0.06f, color = Color(0xFF94A3B8))
+                val bolt = Path().apply {
+                    moveTo(w * 0.54f, h * 0.54f)
+                    lineTo(w * 0.40f, h * 0.74f)
+                    lineTo(w * 0.52f, h * 0.74f)
+                    lineTo(w * 0.44f, h * 0.94f)
+                    lineTo(w * 0.64f, h * 0.68f)
+                    lineTo(w * 0.52f, h * 0.68f)
+                    close()
+                }
+                drawPath(path = bolt, color = boltColor)
+            }
+            in 71..77, 85, 86 -> {
+                // Cloud + snow dots
+                drawCloud(topOffsetY = h * 0.08f, color = Color(0xFFE2E8F0))
+                listOf(0.30f, 0.50f, 0.70f).forEachIndexed { idx, xFrac ->
+                    drawCircle(
+                        color = snowColor,
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(w * xFrac, h * (0.76f + if (idx == 1) 0.08f else 0f))
+                    )
+                }
+            }
+            else -> {
+                // Clean overcast cloud
+                drawCloud(topOffsetY = h * 0.24f)
             }
         }
     }

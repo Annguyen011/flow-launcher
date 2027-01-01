@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.7] - 2027-01-01
+
+### Fixed & Improved — High-Legibility Weather & Accurate Dynamic Battery
+- **Accurate Real-Time Battery % & Proportional Icon**: Fixed a bug where non-battery broadcasts (`ACTION_POWER_SAVE_MODE_CHANGED`) could reset battery to `100%`; switched to reading Android `BatteryManager.BATTERY_PROPERTY_CAPACITY` + refreshing on every `onResume()`; replaced the static always-full battery icon with a custom proportional `DynamicBatteryIcon` whose fill bar and color accurately match `0%–100%` (green when charging, amber ≤ 30%, red ≤ 15%).
+- **Clear Weather Glance Pill (Sun / Rain / Temp)**: Replaced tiny low-contrast gray cloud text with a crisp high-contrast `WeatherGlancePill` featuring custom color-coded Sun, Partly Cloudy, Rain, Thunderstorm, Fog, and Snow vector icons, bold temperature (`°C`), clear Vietnamese/English labels (*Nắng đẹp, Mưa phùn, Có mưa, Mưa rào, Mưa dông*), daily high/low range (`↑ ↓`), and 1-tap refresh.
+
+---
+
 ## [1.2.6] - 2027-01-01
 
 ### Added — Visual "What's New" Update Preview Carousel

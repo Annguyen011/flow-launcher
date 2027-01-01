@@ -277,7 +277,8 @@ class MainActivity : AppCompatActivity() {
                                             useThemeWallpaper = true
                                         )
                                     }
-                                }
+                                },
+                                onWeatherClick = viewModel::refreshWeatherNow
                             )
                         }
 

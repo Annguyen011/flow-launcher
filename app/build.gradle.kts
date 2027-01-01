@@ -41,8 +41,8 @@ android {
         applicationId = "com.flow.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.2.6"
+        versionCode = 13
+        versionName = "1.2.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "vi")

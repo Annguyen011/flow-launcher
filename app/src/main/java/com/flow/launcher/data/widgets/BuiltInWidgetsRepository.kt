@@ -106,7 +106,8 @@ class BuiltInWidgetsRepository @Inject constructor(
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            _batteryStatus.value = readCurrentBattery(intent)
+            val batteryIntent = if (intent?.action == Intent.ACTION_BATTERY_CHANGED) intent else null
+            _batteryStatus.value = readCurrentBattery(batteryIntent)
         }
     }
 
@@ -120,22 +121,47 @@ class BuiltInWidgetsRepository @Inject constructor(
                 context,
                 batteryReceiver,
                 filter,
-                ContextCompat.RECEIVER_NOT_EXPORTED
+                ContextCompat.RECEIVER_EXPORTED
             )
         }
     }
 
+    /**
+     * Immediately refreshes battery level & charging state from Android's BatteryManager + sticky broadcast.
+     * Prevents stale or mismatched percentages after doze/sleep on OEM devices (itelOS, ColorOS, MIUI).
+     */
+    fun refreshBattery() {
+        _batteryStatus.value = readCurrentBattery(null)
+    }
+
     private fun readCurrentBattery(intent: Intent? = null): BatteryStatus {
-        val batteryIntent = intent ?: context.registerReceiver(
-            null,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        )
+        val batteryIntent = if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+            intent
+        } else {
+            runCatching {
+                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            }.getOrNull()
+        }
+
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val propPct = runCatching {
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }.getOrNull()?.takeIf { it in 0..100 }
+
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
+        val intentPct = if (level >= 0 && scale > 0) {
+            kotlin.math.round((level * 100f) / scale.toFloat()).toInt().coerceIn(0, 100)
+        } else null
+
+        // Prefer BatteryManager capacity (matches Android status bar exactly), fall back to sticky broadcast
+        val pct = propPct ?: intentPct ?: _batteryStatus.value.percent
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+            status == BatteryManager.BATTERY_STATUS_FULL ||
+            plugged != 0 ||
+            (bm?.isCharging == true)
         val pm = context.getSystemService(PowerManager::class.java)
         val powerSave = pm?.isPowerSaveMode == true
         return BatteryStatus(percent = pct, isCharging = charging, isPowerSaveMode = powerSave)
@@ -310,14 +336,19 @@ class BuiltInWidgetsRepository @Inject constructor(
             lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0
 
         fun weatherCodeLabel(code: Int, isVietnamese: Boolean): String = when (code) {
-            0 -> if (isVietnamese) "Trời quang" else "Clear"
-            1, 2, 3 -> if (isVietnamese) "Ít mây" else "Partly cloudy"
+            0 -> if (isVietnamese) "Nắng đẹp" else "Clear"
+            1 -> if (isVietnamese) "Nắng nhẹ" else "Mostly clear"
+            2 -> if (isVietnamese) "Ít mây" else "Partly cloudy"
+            3 -> if (isVietnamese) "Nhiều mây" else "Overcast"
             45, 48 -> if (isVietnamese) "Sương mù" else "Foggy"
-            51, 53, 55, 61, 63, 65 -> if (isVietnamese) "Có mưa" else "Rain"
-            71, 73, 75 -> if (isVietnamese) "Tuyết" else "Snow"
+            51, 53, 55 -> if (isVietnamese) "Mưa phùn" else "Drizzle"
+            56, 57, 66, 67 -> if (isVietnamese) "Mưa lạnh" else "Freezing rain"
+            61, 63 -> if (isVietnamese) "Có mưa" else "Rain"
+            65 -> if (isVietnamese) "Mưa to" else "Heavy rain"
+            71, 73, 75, 77, 85, 86 -> if (isVietnamese) "Có tuyết" else "Snow"
             80, 81, 82 -> if (isVietnamese) "Mưa rào" else "Showers"
-            95, 96, 99 -> if (isVietnamese) "Giông bão" else "Thunderstorm"
-            else -> if (isVietnamese) "Nhiều mây" else "Cloudy"
+            95, 96, 99 -> if (isVietnamese) "Mưa dông" else "Thunderstorm"
+            else -> if (isVietnamese) "Có mây" else "Cloudy"
         }
     }
 }
