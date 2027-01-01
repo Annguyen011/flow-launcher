@@ -1,10 +1,12 @@
 package com.flow.launcher.feature.home
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -111,6 +113,7 @@ import com.flow.launcher.feature.widgets.AppWidgetStackView
 import com.flow.launcher.feature.widgets.FlowClockHeader
 import kotlin.math.abs
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     state: LauncherUiState,
@@ -137,6 +140,7 @@ fun HomeScreen(
     onToggleFocusMode: () -> Unit,
     onCycleFocusProfile: () -> Unit = {},
     onOpenRecents: () -> Unit = {},
+    onOpenFlowHistory: () -> Unit = {},
     onOpenNotificationCenter: () -> Unit = {},
     onDismissNotification: (LauncherNotification) -> Unit = {},
     onReorderHomeCards: (List<String>) -> Unit = {},
@@ -304,14 +308,17 @@ fun HomeScreen(
                             }
                         }
 
-                        // Multi / Recents Horizontal Pill
+                        // Multi / Recents Horizontal Pill: 1-tap opens Real Android System Recents, long-press opens Flow History
                         val railApps = state.recentApps.take(4)
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(flowColors.panelSurface.copy(alpha = 0.50f))
                                 .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
-                                .clickable(onClick = onOpenRecents)
+                                .combinedClickable(
+                                    onClick = onOpenRecents,
+                                    onLongClick = onOpenFlowHistory
+                                )
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)

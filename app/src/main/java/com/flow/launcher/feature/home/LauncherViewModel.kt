@@ -124,6 +124,7 @@ data class LauncherUiState(
     val citySearchResults: List<GeocodingResult> = emptyList(),
     val pinnedRecentKeys: Set<String> = emptySet(),
     val hasUsageAccessForRecentsSync: Boolean = false,
+    val showSystemRecentsGuide: Boolean = false,
     val pendingDistractingApp: AppItem? = null,
     val pendingBackupPreview: BackupPreview? = null
 )
@@ -165,12 +166,15 @@ class LauncherViewModel @Inject constructor(
     private val _pendingBackupPreview = MutableStateFlow<BackupPreview?>(null)
     private val _systemRecentSnapshot = MutableStateFlow(SystemRecentSnapshot())
     private val _dismissedRecentsAtMs = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val _showSystemRecentsGuide = MutableStateFlow(false)
     private var citySearchJob: Job? = null
     private var resumeRefreshJob: Job? = null
     private var recentsSyncJob: Job? = null
     private var lastEnvRefreshAtMs: Long = 0L
     @Volatile
     private var lastHandledSystemRecentsTs: Long = 0L
+    @Volatile
+    private var historyDismissNoteShownThisSession: Boolean = false
 
     // Navigation State Manager flags (P0-7: consistent Home return without breaking ActivityResult flows)
     @Volatile
@@ -236,9 +240,10 @@ class LauncherViewModel @Inject constructor(
             _pendingDistractingApp,
             _pendingBackupPreview,
             _systemRecentSnapshot,
-            _dismissedRecentsAtMs
-        ) { d, b, sysRecents, dismissed ->
-            RecentsSyncBundle(d, b, sysRecents, dismissed)
+            _dismissedRecentsAtMs,
+            _showSystemRecentsGuide
+        ) { d, b, sysRecents, dismissed, showGuide ->
+            RecentsSyncBundle(d, b, sysRecents, dismissed, showGuide)
         }
     ) { packs, cities, pinned, habitKeys, syncBundle ->
         SmartBundle(
@@ -249,7 +254,8 @@ class LauncherViewModel @Inject constructor(
             pendingDistracting = syncBundle.pendingDistracting,
             pendingBackup = syncBundle.pendingBackup,
             systemRecentSnapshot = syncBundle.systemRecentSnapshot,
-            dismissedRecentsAtMs = syncBundle.dismissedRecentsAtMs
+            dismissedRecentsAtMs = syncBundle.dismissedRecentsAtMs,
+            showSystemRecentsGuide = syncBundle.showSystemRecentsGuide
         )
     }
 
@@ -389,6 +395,7 @@ class LauncherViewModel @Inject constructor(
             citySearchResults = smart.cities,
             pinnedRecentKeys = smart.pinnedRecents,
             hasUsageAccessForRecentsSync = sysSnap.hasUsageAccess,
+            showSystemRecentsGuide = smart.showSystemRecentsGuide,
             pendingDistractingApp = smart.pendingDistracting,
             pendingBackupPreview = smart.pendingBackup
         )
@@ -406,6 +413,20 @@ class LauncherViewModel @Inject constructor(
                 }
                 if (s.showCalendarWidget) {
                     builtInWidgetsRepository.refreshCalendarEvents()
+                }
+            }
+        }
+        // One-time migration for existing installs upgrading to v1.2.2+:
+        // Switch default Multi action to REAL Android System Recents so closing apps truly closes OS tasks.
+        viewModelScope.launch {
+            val current = settingsRepository.getCurrent()
+            if (!current.recentsPolicyMigratedV2) {
+                settingsRepository.update {
+                    it.copy(
+                        preferSystemRecents = true,
+                        clearRecentsOnSystemOverviewReturn = true,
+                        recentsPolicyMigratedV2 = true
+                    )
                 }
             }
         }
@@ -580,6 +601,15 @@ class LauncherViewModel @Inject constructor(
         }
     }
 
+    fun openFlowRecentsHistory() {
+        _showSystemRecentsGuide.value = false
+        navigateTo(LauncherDestination.RECENTS)
+    }
+
+    fun dismissSystemRecentsGuide() {
+        _showSystemRecentsGuide.value = false
+    }
+
     fun returnHome() {
         _selectedAppForMenu.value = null
         _openFolderId.value = null
@@ -718,6 +748,12 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch {
             appRepository.dismissRecentApp(app.id, alsoUnpin = alsoUnpin)
         }
+        if (!historyDismissNoteShownThisSession) {
+            historyDismissNoteShownThisSession = true
+            _effects.tryEmit(
+                LauncherEffect.Toast("Đã xóa khỏi lịch sử Flow (để tắt hẳn khỏi máy hãy dùng Đa nhiệm hệ thống hoặc nút ⏻)")
+            )
+        }
     }
 
     fun clearAllRecents(includePinned: Boolean = false) {
@@ -741,24 +777,15 @@ class LauncherViewModel @Inject constructor(
 
     fun openSystemRecents() {
         when (FlowAccessibilityService.openRecentsResult()) {
-            SystemActionResult.SUCCESS -> Unit
+            SystemActionResult.SUCCESS -> {
+                _showSystemRecentsGuide.value = false
+            }
             SystemActionResult.SERVICE_NOT_CONNECTED -> {
-                if (!accessibilityPromptShownThisSession) {
-                    accessibilityPromptShownThisSession = true
-                    markAwaitingActivityResult(true)
-                    _effects.tryEmit(
-                        LauncherEffect.Toast("Enable Flow Accessibility for System Recents, or use Android's navigation bar.")
-                    )
-                    _effects.tryEmit(LauncherEffect.OpenAccessibilitySettings)
-                } else {
-                    _effects.tryEmit(
-                        LauncherEffect.Toast("Use Android's Recents button or swipe up & hold from bottom edge.")
-                    )
-                }
+                _showSystemRecentsGuide.value = true
             }
             SystemActionResult.ACTION_REJECTED -> {
                 _effects.tryEmit(
-                    LauncherEffect.Toast("System Recents blocked by device OEM. Use Android's navigation bar or gesture.")
+                    LauncherEffect.Toast("Máy đang chặn mở Đa nhiệm qua Accessibility — hãy vuốt từ cạnh dưới màn hình để đóng app thật.")
                 )
             }
         }
@@ -1195,7 +1222,8 @@ private data class RecentsSyncBundle(
     val pendingDistracting: AppItem?,
     val pendingBackup: BackupPreview?,
     val systemRecentSnapshot: SystemRecentSnapshot,
-    val dismissedRecentsAtMs: Map<String, Long>
+    val dismissedRecentsAtMs: Map<String, Long>,
+    val showSystemRecentsGuide: Boolean
 )
 
 private data class SmartBundle(
@@ -1206,5 +1234,6 @@ private data class SmartBundle(
     val pendingDistracting: AppItem?,
     val pendingBackup: BackupPreview?,
     val systemRecentSnapshot: SystemRecentSnapshot,
-    val dismissedRecentsAtMs: Map<String, Long>
+    val dismissedRecentsAtMs: Map<String, Long>,
+    val showSystemRecentsGuide: Boolean
 )

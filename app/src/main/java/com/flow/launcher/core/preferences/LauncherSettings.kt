@@ -260,9 +260,10 @@ data class LauncherSettings(
     val hiddenVaultPinHash: String = "",
     val autoDismissHiddenSystemNotifications: Boolean = false,
 
-    // Recents & Navigation behavior (v1.1.2+)
-    val preferSystemRecents: Boolean = false,
-    val clearRecentsOnSystemOverviewReturn: Boolean = false,
+    // Recents & Navigation behavior (v1.2.2+: prefer real Android System Recents by default)
+    val preferSystemRecents: Boolean = true,
+    val clearRecentsOnSystemOverviewReturn: Boolean = true,
+    val recentsPolicyMigratedV2: Boolean = false,
     val returnToPreviousScreenAfterApp: Boolean = false,
 
     // Language & Onboarding

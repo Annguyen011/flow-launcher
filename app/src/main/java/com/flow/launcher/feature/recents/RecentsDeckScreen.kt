@@ -28,8 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sync
@@ -130,12 +130,12 @@ fun RecentsDeckScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isVi) "Lịch sử mở gần đây (${recentApps.size})" else "Flow Recent History (${recentApps.size})",
+                        text = if (isVi) "Lịch sử mở của Flow (${recentApps.size})" else "Flow Open History (${recentApps.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = if (isVi) "Vuốt ngang để xóa khỏi lịch sử · Dùng Đa nhiệm hệ thống để đóng app" else "Swipe to remove from history · Use System Recents to close tasks",
+                        text = if (isVi) "Chỉ là lịch sử mở · Bấm 'Đa nhiệm hệ thống' hoặc nút ⏻ để tắt thật trên máy" else "History only · Use System Recents or ⏻ Force Stop to close on Android",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -530,9 +530,9 @@ private fun LayeredRecentCard(
             }
             IconButton(onClick = onAppInfo, modifier = Modifier.size(34.dp)) {
                 Icon(
-                    imageVector = Icons.Outlined.Info,
+                    imageVector = Icons.Outlined.PowerSettingsNew,
                     contentDescription = if (isVi) "Buộc dừng trong cài đặt Android" else "Force Stop in Android Settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp)
                 )
             }

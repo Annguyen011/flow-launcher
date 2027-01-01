@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity() {
                                 },
                                 onCycleFocusProfile = viewModel::cycleFocusProfile,
                                 onOpenRecents = viewModel::openRecentsPreferred,
+                                onOpenFlowHistory = viewModel::openFlowRecentsHistory,
                                 onOpenNotificationCenter = { showNotificationCenter = true },
                                 onDismissNotification = viewModel::dismissNotification,
                                 onReorderHomeCards = { newOrder ->
@@ -490,6 +491,42 @@ class MainActivity : AppCompatActivity() {
                         onDismissNotification = viewModel::dismissNotification,
                         onReplyNotification = viewModel::replyNotification,
                         onDismiss = { showNotificationCenter = false }
+                    )
+                }
+
+                // Guided 1-tap setup dialog when opening REAL Android System Recents without Accessibility enabled yet
+                if (state.showSystemRecentsGuide) {
+                    val isVi = resources.configuration.locales[0]?.language == "vi"
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissSystemRecentsGuide,
+                        title = {
+                            Text(if (isVi) "Mở Đa nhiệm thật của điện thoại" else "Open Real Android Recents")
+                        },
+                        text = {
+                            Text(
+                                if (isVi) {
+                                    "Android không cho phép launcher bên thứ ba tự tắt app đang chạy trong hệ thống.\n\n" +
+                                        "Hãy bật Flow Accessibility 1 lần duy nhất để nút Multi mở thẳng Đa nhiệm thật của máy — khi đó vuốt app lên là tắt thật khỏi điện thoại 100%."
+                                } else {
+                                    "Android does not allow third-party launchers to close other apps' system tasks.\n\n" +
+                                        "Enable Flow Accessibility once so tapping Multi opens Android's real System Recents directly."
+                                }
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                viewModel.dismissSystemRecentsGuide()
+                                viewModel.markAwaitingActivityResult(true)
+                                viewModel.openAccessibilitySettings()
+                            }) {
+                                Text(if (isVi) "Bật ngay (1 lần)" else "Enable Once")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = viewModel::openFlowRecentsHistory) {
+                                Text(if (isVi) "Xem lịch sử Flow" else "Open Flow History")
+                            }
+                        }
                     )
                 }
 

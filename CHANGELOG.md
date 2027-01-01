@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.2] - 2027-01-01
+
+### Fixed — Root-Cause UX Fix for Closing Real Android Tasks
+- **Real Android System Recents by Default (`preferSystemRecents = true`, `clearRecentsOnSystemOverviewReturn = true`)**: Tapping the **Multi** pill or swiping up on Home now defaults to opening **Android's real System Recents** via `GLOBAL_ACTION_RECENTS` (including a one-time migration for existing installs), so swiping apps away truly closes tasks in Android instead of only clearing Flow's local history.
+- **1-Tap Guided Accessibility Setup Dialog**: If Flow Accessibility is not enabled yet when opening Multi, Flow shows a clear 1-tap setup dialog (*"Bật ngay (1 lần)"* → opens Accessibility Settings) plus a secondary *"Xem lịch sử Flow"* option (long-pressing the Multi pill on Home also opens Flow History directly).
+- **Direct ⏻ Force Stop Shortcut on Every History Card**: Replaced the generic info icon on Flow History cards with a red **⏻ (`PowerSettingsNew`)** shortcut directly to Android's App Info / Force Stop screen, plus a clear one-time reminder that Flow History dismissal does not terminate OS tasks.
+
+---
+
 ## [1.2.1] - 2027-01-01
 
 ### Improved — Transsion / itelOS (itel P50 / P55) & Android 13–14 Recents Sync
