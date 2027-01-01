@@ -441,6 +441,8 @@ class LauncherViewModel @Inject constructor(
                     )
                 }
             }
+            // Automatically purge any already-installed or leftover downloaded update APKs to save storage!
+            appUpdateRepository.cleanupDownloadedUpdates(onlyOlderOrEqualToVersion = BuildConfig.VERSION_NAME)
             // Quietly auto-check GitHub Releases at most once every 24 hours if enabled
             val now = System.currentTimeMillis()
             if (current.autoCheckUpdates && (now - current.lastUpdateCheckAtMs) >= 24L * 60L * 60L * 1000L) {
@@ -1314,6 +1316,9 @@ class LauncherViewModel @Inject constructor(
             updateJob?.cancel()
         }
         _updateState.value = AppUpdateState.Idle
+        viewModelScope.launch {
+            appUpdateRepository.cleanupDownloadedUpdates(onlyOlderOrEqualToVersion = null)
+        }
     }
 }
 

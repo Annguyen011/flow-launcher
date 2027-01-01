@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.5] - 2027-01-01
+
+### Improved — Automatic Post-Install Update APK Cleanup
+- **Zero Leftover Storage (`AppUpdateRepository.cleanupDownloadedUpdates`)**: Automatically deletes downloaded update APK files from `cacheDir/updates/` on first launch after installing an update (and immediately if an update download/install is canceled), keeping device storage completely clean.
+
+---
+
 ## [1.2.4] - 2027-01-01
 
 ### Fixed — Eliminate Stale "Open App" & Media Icons on Home Screen

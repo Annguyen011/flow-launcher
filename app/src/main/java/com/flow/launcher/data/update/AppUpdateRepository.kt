@@ -100,6 +100,29 @@ class AppUpdateRepository @Inject constructor(
         }
     }
 
+    /**
+     * Automatically deletes downloaded APK update files from cacheDir/updates/ once installed
+     * (or canceled) so updates leave 0 bytes of leftover storage on the device.
+     */
+    suspend fun cleanupDownloadedUpdates(onlyOlderOrEqualToVersion: String? = null) = withContext(Dispatchers.IO) {
+        val updatesDir = File(context.cacheDir, "updates")
+        if (!updatesDir.exists()) return@withContext
+        updatesDir.listFiles()?.forEach { file ->
+            val shouldDelete = when {
+                onlyOlderOrEqualToVersion == null -> true
+                file.name.endsWith(".part", ignoreCase = true) -> true
+                file.name.startsWith("FlowLauncher-") && file.name.endsWith(".apk", ignoreCase = true) -> {
+                    val fileVer = file.name.removePrefix("FlowLauncher-").removeSuffix(".apk")
+                    !isNewerVersion(fileVer, onlyOlderOrEqualToVersion)
+                }
+                else -> true
+            }
+            if (shouldDelete) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
     suspend fun checkForUpdate(currentVersion: String): AppUpdateState = withContext(Dispatchers.IO) {
         val payload = fetchTextBounded(LATEST_RELEASE_API, MAX_METADATA_BYTES)
             ?: return@withContext AppUpdateState.Error("Không thể kết nối GitHub để kiểm tra phiên bản.")
