@@ -169,6 +169,8 @@ class LauncherViewModel @Inject constructor(
     private var resumeRefreshJob: Job? = null
     private var recentsSyncJob: Job? = null
     private var lastEnvRefreshAtMs: Long = 0L
+    @Volatile
+    private var lastHandledSystemRecentsTs: Long = 0L
 
     // Navigation State Manager flags (P0-7: consistent Home return without breaking ActivityResult flows)
     @Volatile
@@ -311,7 +313,11 @@ class LauncherViewModel @Inject constructor(
                 val dismissedAt = dismissedMap[app.packageName] ?: 0L
                 val sysActiveAt = sysSnap.activePackagesLastUsedMs[app.packageName] ?: 0L
 
-                val flowTs = if (app.lastLaunchedAt > 0L && !isStopped && closedAt <= app.lastLaunchedAt) {
+                val flowTs = if (app.lastLaunchedAt > 0L &&
+                    app.lastLaunchedAt >= sysSnap.bootTimeMs &&
+                    !isStopped &&
+                    closedAt <= app.lastLaunchedAt
+                ) {
                     app.lastLaunchedAt
                 } else 0L
 
@@ -477,45 +483,80 @@ class LauncherViewModel @Inject constructor(
             }
         }
         refreshEnvironmentState(force = false)
-        syncRecentsWithSystem(notifyToast = false)
+        syncRecentsWithSystem(notifyToast = false, followUpForOemBuffer = true)
     }
 
     /**
      * Synchronizes Flow's Multi bar & Recents Deck with Android OS signals:
-     * - Detects force-stopped apps (FLAG_STOPPED, works without extra permissions)
-     * - Detects apps opened outside Flow & destroyed activities via UsageEvents (when Usage Access is granted)
-     * - Automatically cleans stale non-pinned entries from Flow's DB when Android reports them closed/stopped.
+     * - Prunes pre-reboot ghost entries via boot timestamp (zero extra permissions)
+     * - Detects force-stopped / OEM-frozen apps via FLAG_STOPPED (zero extra permissions)
+     * - Detects apps opened outside Flow & direct return from OEM/itelOS System Recents via UsageEvents
+     * - Runs an optional 650ms follow-up pass to catch Transsion/itelOS UsageStatsManager buffer flush.
      */
-    fun syncRecentsWithSystem(notifyToast: Boolean = false) {
+    fun syncRecentsWithSystem(notifyToast: Boolean = false, followUpForOemBuffer: Boolean = false) {
         recentsSyncJob?.cancel()
         recentsSyncJob = viewModelScope.launch {
-            val currentApps = appRepository.allApps.value
-            val pinned = uiState.value.pinnedRecentKeys
-            val candidates = currentApps
-                .filter { it.lastLaunchedAt > 0L || it.id in pinned }
-                .map { it.packageName }
-                .toSet()
+            runRecentsSyncPass(notifyToast = notifyToast)
+            if (followUpForOemBuffer) {
+                delay(650L)
+                runRecentsSyncPass(notifyToast = false)
+            }
+        }
+    }
 
-            val snap = wellbeingRepository.querySystemRecentSnapshot(candidates)
-            _systemRecentSnapshot.value = snap
+    private suspend fun runRecentsSyncPass(notifyToast: Boolean) {
+        val currentApps = appRepository.allApps.value
+        val pinned = uiState.value.pinnedRecentKeys
+        val settings = settingsRepository.getCurrent()
+        val activeMediaPkg = uiState.value.mediaState.takeIf { it.hasActiveMedia }?.packageName.orEmpty()
+        val candidates = currentApps
+            .filter { it.lastLaunchedAt > 0L || it.id in pinned }
+            .map { it.packageName }
+            .toSet()
 
-            // Prune non-pinned apps from Flow DB if Android reports them force-stopped or destroyed after last launch
+        val snap = wellbeingRepository.querySystemRecentSnapshot(candidates)
+        _systemRecentSnapshot.value = snap
+
+        // Prune non-pinned apps from Flow DB if launched before last boot or force-stopped by OS/OEM
+        for (app in currentApps) {
+            if (app.lastLaunchedAt <= 0L || app.id in pinned) continue
+            val isPreBoot = snap.bootTimeMs > 0L && app.lastLaunchedAt < snap.bootTimeMs
+            val isStopped = app.packageName in snap.stoppedPackages
+            val destroyedAfterLaunch = (snap.closedPackagesAtMs[app.packageName] ?: 0L) > app.lastLaunchedAt
+            if (isPreBoot || isStopped || destroyedAfterLaunch) {
+                appRepository.dismissRecentApp(app.id, alsoUnpin = false)
+            }
+        }
+
+        // Optional itelOS / OEM sync: when user returns directly from System Recents Overview
+        // (e.g. after tapping Clear All in itelOS Recents), clear non-pinned history while keeping active media.
+        if (settings.clearRecentsOnSystemOverviewReturn &&
+            snap.returnedDirectlyFromSystemRecents &&
+            snap.systemRecentsTimestampMs > lastHandledSystemRecentsTs
+        ) {
+            lastHandledSystemRecentsTs = snap.systemRecentsTimestampMs
+            val dismissStamp = snap.systemRecentsTimestampMs
+            val dismissedUpdates = currentApps
+                .filter { it.id !in pinned && it.packageName != activeMediaPkg }
+                .filter { it.lastLaunchedAt > 0L || it.packageName in snap.activePackagesLastUsedMs }
+                .associate { it.packageName to dismissStamp }
+            if (dismissedUpdates.isNotEmpty()) {
+                _dismissedRecentsAtMs.value = _dismissedRecentsAtMs.value + dismissedUpdates
+            }
             for (app in currentApps) {
-                if (app.lastLaunchedAt <= 0L || app.id in pinned) continue
-                val isStopped = app.packageName in snap.stoppedPackages
-                val destroyedAfterLaunch = (snap.closedPackagesAtMs[app.packageName] ?: 0L) > app.lastLaunchedAt
-                if (isStopped || destroyedAfterLaunch) {
+                if (app.lastLaunchedAt > 0L && app.id !in pinned && app.packageName != activeMediaPkg) {
                     appRepository.dismissRecentApp(app.id, alsoUnpin = false)
                 }
             }
-            if (notifyToast) {
-                val msg = if (snap.hasUsageAccess) {
-                    "Đã đồng bộ trạng thái app từ Android"
-                } else {
-                    "Đã kiểm tra app đã buộc dừng (bật Usage Access để đồng bộ đầy đủ)"
-                }
-                _effects.tryEmit(LauncherEffect.Toast(msg))
+        }
+
+        if (notifyToast) {
+            val msg = if (snap.hasUsageAccess) {
+                "Đã đồng bộ trạng thái app từ Android"
+            } else {
+                "Đã kiểm tra app đã buộc dừng (bật Usage Access để đồng bộ đầy đủ)"
             }
+            _effects.tryEmit(LauncherEffect.Toast(msg))
         }
     }
 

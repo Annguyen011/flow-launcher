@@ -6,8 +6,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import com.flow.launcher.core.database.UsageGoalDao
 import com.flow.launcher.core.database.UsageGoalEntity
@@ -27,6 +29,9 @@ data class SystemRecentSnapshot(
     val activePackagesLastUsedMs: Map<String, Long> = emptyMap(),
     val closedPackagesAtMs: Map<String, Long> = emptyMap(),
     val stoppedPackages: Set<String> = emptySet(),
+    val bootTimeMs: Long = 0L,
+    val returnedDirectlyFromSystemRecents: Boolean = false,
+    val systemRecentsTimestampMs: Long = 0L,
     val hasUsageAccess: Boolean = false
 )
 
@@ -145,14 +150,40 @@ class WellbeingRepository @Inject constructor(
 
     /**
      * Synchronizes Flow Launcher's recent apps state with real Android OS signals:
-     * 1. ApplicationInfo.FLAG_STOPPED (no special permission needed) — detects force-stopped apps.
-     * 2. UsageStatsManager.queryEvents() (when Usage Access is granted) — detects apps opened
-     *    outside Flow (notifications, links, System Recents) and activities destroyed on API 29+.
+     * 1. Boot timestamp (SystemClock.elapsedRealtime) — prunes pre-reboot ghost entries (zero permissions).
+     * 2. ApplicationInfo.FLAG_STOPPED — detects force-stopped / OEM-frozen apps (zero permissions).
+     * 3. UsageStatsManager.queryEvents() (when Usage Access is granted) — syncs apps opened outside Flow,
+     *    filters out OEM/Transsion/itelOS Recents launcher packages, and detects direct return from System Recents.
      */
     suspend fun querySystemRecentSnapshot(
         candidatePackagesToCheckStopped: Set<String>
     ): SystemRecentSnapshot = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        val now = System.currentTimeMillis()
+        val bootTimeMs = (now - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+
+        // Dynamically discover all installed HOME launcher packages (covers Transsion/itelOS, OPPO, Xiaomi, Samsung, Pixel)
+        val homeLauncherPackages = runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(homeIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(homeIntent, 0)
+            }
+            resolved.mapNotNull { it.activityInfo?.packageName }.toSet()
+        }.getOrDefault(emptySet())
+
+        val systemRecentsPackages = homeLauncherPackages + setOf(
+            "com.android.systemui",
+            "com.transsion.hilauncher",
+            "com.transsion.XOSLauncher",
+            "com.transsion.launcher",
+            "com.transsion.os.launcher",
+            "com.itel.launcher",
+            "com.android.launcher3"
+        ) - context.packageName
+
         val stopped = HashSet<String>()
         for (pkg in candidatePackagesToCheckStopped) {
             if (pkg.isBlank() || pkg == context.packageName) continue
@@ -167,25 +198,36 @@ class WellbeingRepository @Inject constructor(
         if (!hasAccess) {
             return@withContext SystemRecentSnapshot(
                 stoppedPackages = stopped,
+                bootTimeMs = bootTimeMs,
                 hasUsageAccess = false
             )
         }
 
         val usm = context.getSystemService(UsageStatsManager::class.java)
-            ?: return@withContext SystemRecentSnapshot(stoppedPackages = stopped, hasUsageAccess = false)
+            ?: return@withContext SystemRecentSnapshot(
+                stoppedPackages = stopped,
+                bootTimeMs = bootTimeMs,
+                hasUsageAccess = false
+            )
 
-        val now = System.currentTimeMillis()
-        val windowStart = now - 6L * 60L * 60L * 1000L // last 6 hours
+        // Only scan events since last boot (capped at 6 hours) so pre-reboot apps never resurface
+        val windowStart = maxOf(bootTimeMs, now - 6L * 60L * 60L * 1000L)
         val events = runCatching { usm.queryEvents(windowStart, now) }.getOrNull()
-            ?: return@withContext SystemRecentSnapshot(stoppedPackages = stopped, hasUsageAccess = true)
+            ?: return@withContext SystemRecentSnapshot(
+                stoppedPackages = stopped,
+                bootTimeMs = bootTimeMs,
+                hasUsageAccess = true
+            )
 
         val lastResumedMs = HashMap<String, Long>()
+        var lastNonSelfForegroundPkg: String? = null
+        var lastNonSelfForegroundTs = 0L
         val event = UsageEvents.Event()
 
         while (events.hasNextEvent()) {
             if (!events.getNextEvent(event)) break
             val pkg = event.packageName ?: continue
-            if (pkg == context.packageName || pkg == "com.android.systemui") continue
+            if (pkg == context.packageName) continue
 
             @Suppress("DEPRECATION")
             val isResumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -195,9 +237,20 @@ class WellbeingRepository @Inject constructor(
             }
 
             if (isResumed) {
-                lastResumedMs[pkg] = event.timeStamp
+                if (event.timeStamp >= lastNonSelfForegroundTs) {
+                    lastNonSelfForegroundPkg = pkg
+                    lastNonSelfForegroundTs = event.timeStamp
+                }
+                if (pkg !in systemRecentsPackages) {
+                    lastResumedMs[pkg] = event.timeStamp
+                }
             }
         }
+
+        // Detect if the user came straight back to Flow from Android/itelOS System Recents
+        val returnedFromSystemRecents = lastNonSelfForegroundPkg != null &&
+            lastNonSelfForegroundPkg in systemRecentsPackages &&
+            (now - lastNonSelfForegroundTs) <= 12_000L
 
         // Also check FLAG_STOPPED for any recently-seen packages from UsageEvents
         for (pkg in lastResumedMs.keys) {
@@ -212,6 +265,7 @@ class WellbeingRepository @Inject constructor(
         val activeLastUsed = HashMap<String, Long>()
         for ((pkg, resumedTs) in lastResumedMs) {
             if (pkg in stopped) continue
+            if (resumedTs < bootTimeMs) continue
             activeLastUsed[pkg] = resumedTs
         }
 
@@ -219,6 +273,9 @@ class WellbeingRepository @Inject constructor(
             activePackagesLastUsedMs = activeLastUsed,
             closedPackagesAtMs = emptyMap(),
             stoppedPackages = stopped,
+            bootTimeMs = bootTimeMs,
+            returnedDirectlyFromSystemRecents = returnedFromSystemRecents,
+            systemRecentsTimestampMs = if (returnedFromSystemRecents) lastNonSelfForegroundTs else 0L,
             hasUsageAccess = true
         )
     }

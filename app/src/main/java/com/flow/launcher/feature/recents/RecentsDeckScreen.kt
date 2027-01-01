@@ -84,6 +84,8 @@ fun RecentsDeckScreen(
     onOpenSystemRecents: () -> Unit,
     onRefreshSync: () -> Unit = {},
     onOpenUsageAccess: () -> Unit = {},
+    onTogglePreferSystemRecents: (Boolean) -> Unit = {},
+    onToggleAutoClearAfterSystemRecents: (Boolean) -> Unit = {},
     onOpenSearch: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -201,6 +203,84 @@ fun RecentsDeckScreen(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+
+            // Quick OEM / itelOS sync mode chips (1-tap toggle without leaving Recents)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlowSpacing.lg, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val autoClearOn = s.clearRecentsOnSystemOverviewReturn
+                val preferSysOn = s.preferSystemRecents
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (autoClearOn) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        )
+                        .border(
+                            0.75.dp,
+                            if (autoClearOn) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onToggleAutoClearAfterSystemRecents(!autoClearOn) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (isVi) {
+                            if (autoClearOn) "✓ Tự dọn sau Đa nhiệm máy" else "Tự dọn sau Đa nhiệm máy"
+                        } else {
+                            if (autoClearOn) "✓ Sync Clear-All" else "Sync Clear-All"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (autoClearOn) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (autoClearOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (preferSysOn) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        )
+                        .border(
+                            0.75.dp,
+                            if (preferSysOn) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onTogglePreferSystemRecents(!preferSysOn) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (isVi) {
+                            if (preferSysOn) "✓ Mở thẳng Đa nhiệm máy" else "Ưu tiên Đa nhiệm máy"
+                        } else {
+                            if (preferSysOn) "✓ System Recents" else "Prefer System Recents"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (preferSysOn) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (preferSysOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             // Layered / Stacked Cards vertical deck (ultra-lightweight GPU swipe)

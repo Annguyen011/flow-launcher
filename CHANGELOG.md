@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.1] - 2027-01-01
+
+### Improved — Transsion / itelOS (itel P50 / P55) & Android 13–14 Recents Sync
+- **Boot-Time Cutoff Pruning**: Automatically removes stale pre-reboot recent apps using `SystemClock.elapsedRealtime()` (zero extra permissions).
+- **Dynamic OEM / Transsion Launcher Filtering**: Dynamically excludes all `CATEGORY_HOME` and Transsion/itelOS stock launcher packages (`com.transsion.hilauncher`, `com.transsion.XOSLauncher`, `com.itel.launcher`, `com.android.systemui`) from polluting the Multi pill.
+- **Double-Pass Buffer Sync (0ms + 650ms)**: Runs an immediate + 650ms follow-up sync on `onResume()` to catch delayed `UsageStatsManager` buffer flushes on itelOS / Android 13–14.
+- **Direct System Recents Return Detection + 1-Tap Controls**: Detects when returning directly from Android/itelOS System Recents Overview; adds 1-tap **"Tự dọn sau Đa nhiệm máy"** (`clearRecentsOnSystemOverviewReturn`, preserving pinned apps & active MediaSession) and **"Ưu tiên Đa nhiệm máy"** (`preferSystemRecents`) chips directly inside Recents Deck.
+
+---
+
 ## [1.2.0] - 2027-01-01
 
 ### Security & Official Release Signing

@@ -338,6 +338,12 @@ class MainActivity : AppCompatActivity() {
                                     viewModel.markAwaitingActivityResult(true)
                                     viewModel.openUsageAccess()
                                 },
+                                onTogglePreferSystemRecents = { enabled ->
+                                    viewModel.updateSettings { it.copy(preferSystemRecents = enabled) }
+                                },
+                                onToggleAutoClearAfterSystemRecents = { enabled ->
+                                    viewModel.updateSettings { it.copy(clearRecentsOnSystemOverviewReturn = enabled) }
+                                },
                                 onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
                                 onBack = viewModel::returnHome
                             )
