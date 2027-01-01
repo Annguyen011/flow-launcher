@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.4] - 2027-01-01
+
+### Fixed — Eliminate Stale "Open App" & Media Icons on Home Screen
+- **Clean Multi Pill Without Stale Icons**: Removed misleading mini recent-app icons from the top-left **Multi (`Đa nhiệm`)** pill so closed apps never remain visually stuck as "running" on the Home Screen. 1-tap opens real Android System Recents; long-press opens Flow Open History.
+- **Immediate Media Session Cleanup**: Added `onSessionDestroyed()` handling and filtered out `STATE_STOPPED` / `STATE_NONE` / `STATE_ERROR` controllers in `FlowNotificationListenerService`, plus forced live media/notification refresh on `onResume()` so closed music/video apps vanish immediately from Home.
+- **Zero-Permission System Recents Return Cleanup**: Tracked `openedSystemRecents` directly when launching Android System Recents via Flow so non-pinned Flow history clears automatically upon returning to Home even without Usage Access.
+
+---
+
 ## [1.2.3] - 2027-01-01
 
 ### Added — In-App Version Check & Auto-Update (GitHub Releases)

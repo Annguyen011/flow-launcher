@@ -41,11 +41,21 @@ class FlowNotificationListenerService : NotificationListenerService() {
 
     private val mediaCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            pushMediaState(activeMediaController)
+            val st = state?.state
+            if (st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_NONE || st == PlaybackState.STATE_ERROR) {
+                refreshMediaSession()
+            } else {
+                pushMediaState(activeMediaController)
+            }
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             pushMediaState(activeMediaController)
+        }
+
+        override fun onSessionDestroyed() {
+            detachMediaController()
+            refreshMediaSession()
         }
     }
 
@@ -169,10 +179,19 @@ class FlowNotificationListenerService : NotificationListenerService() {
         }
     }
 
+    private fun isControllerActive(controller: MediaController): Boolean {
+        val st = controller.playbackState?.state ?: return false
+        return st == PlaybackState.STATE_PLAYING ||
+            st == PlaybackState.STATE_PAUSED ||
+            st == PlaybackState.STATE_BUFFERING ||
+            st == PlaybackState.STATE_CONNECTING
+    }
+
     private fun bindBestController(controllers: List<MediaController>) {
-        val best = controllers.firstOrNull {
+        val activeOnly = controllers.filter { isControllerActive(it) }
+        val best = activeOnly.firstOrNull {
             it.playbackState?.state == PlaybackState.STATE_PLAYING
-        } ?: controllers.firstOrNull()
+        } ?: activeOnly.firstOrNull()
 
         if (best?.sessionToken != activeMediaController?.sessionToken) {
             detachMediaController()
@@ -188,7 +207,7 @@ class FlowNotificationListenerService : NotificationListenerService() {
     }
 
     private fun pushMediaState(controller: MediaController?) {
-        if (controller == null) {
+        if (controller == null || !isControllerActive(controller)) {
             NotificationBridge.updateMediaState(MediaPlaybackState())
             return
         }
@@ -251,6 +270,13 @@ class FlowNotificationListenerService : NotificationListenerService() {
         private var serviceRef: WeakReference<FlowNotificationListenerService>? = null
 
         fun getInstance(): FlowNotificationListenerService? = serviceRef?.get()
+
+        fun refreshLiveState() {
+            getInstance()?.let { svc ->
+                svc.syncAllNotifications()
+                svc.refreshMediaSession()
+            }
+        }
     }
 }
 

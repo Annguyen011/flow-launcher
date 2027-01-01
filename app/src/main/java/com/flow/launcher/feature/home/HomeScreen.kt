@@ -308,8 +308,10 @@ fun HomeScreen(
                             }
                         }
 
-                        // Multi / Recents Horizontal Pill: 1-tap opens Real Android System Recents, long-press opens Flow History
-                        val railApps = state.recentApps.take(4)
+                        // Clean Multi / System Recents Pill:
+                        // Does not display stale "running app" icons (Android restricts third-party launchers
+                        // from reading which tasks remain in System Recents).
+                        // 1-tap opens Real Android System Recents; long-press opens Flow Open History.
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
@@ -319,33 +321,21 @@ fun HomeScreen(
                                     onClick = onOpenRecents,
                                     onLongClick = onOpenFlowHistory
                                 )
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Layers,
-                                contentDescription = "Multitasking",
+                                contentDescription = if (isVi) "Đa nhiệm" else "Multitasking",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(17.dp)
                             )
-                            if (railApps.isNotEmpty()) {
-                                railApps.forEach { app ->
-                                    HomeMiniAppIcon(
-                                        app = app,
-                                        settings = settings,
-                                        iconCache = iconCache,
-                                        sizeDp = 22,
-                                        onClick = onOpenRecents
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = if (isVi) "Đa nhiệm" else "Multi",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = flowColors.wallpaperTextSecondary
-                                )
-                            }
+                            Text(
+                                text = if (isVi) "Đa nhiệm" else "Multi",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = flowColors.wallpaperTextPrimary.copy(alpha = 0.92f)
+                            )
                         }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))

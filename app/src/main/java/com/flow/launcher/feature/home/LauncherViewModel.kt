@@ -184,6 +184,8 @@ class LauncherViewModel @Inject constructor(
     @Volatile
     private var lastHandledSystemRecentsTs: Long = 0L
     @Volatile
+    private var openedSystemRecents: Boolean = false
+    @Volatile
     private var historyDismissNoteShownThisSession: Boolean = false
 
     // Navigation State Manager flags (P0-7: consistent Home return without breaking ActivityResult flows)
@@ -532,7 +534,34 @@ class LauncherViewModel @Inject constructor(
             }
         }
         refreshEnvironmentState(force = false)
+        com.flow.launcher.data.notifications.FlowNotificationListenerService.refreshLiveState()
+        if (openedSystemRecents) {
+            openedSystemRecents = false
+            if (uiState.value.settings.clearRecentsOnSystemOverviewReturn) {
+                clearNonPinnedRecentsKeepingMedia()
+            }
+        }
         syncRecentsWithSystem(notifyToast = false, followUpForOemBuffer = true)
+    }
+
+    private fun clearNonPinnedRecentsKeepingMedia() {
+        viewModelScope.launch {
+            val currentApps = appRepository.allApps.value
+            val pinned = uiState.value.pinnedRecentKeys
+            val activeMediaPkg = uiState.value.mediaState.takeIf { it.hasActiveMedia }?.packageName.orEmpty()
+            val now = System.currentTimeMillis()
+            val dismissedUpdates = currentApps
+                .filter { it.id !in pinned && it.packageName != activeMediaPkg }
+                .associate { it.packageName to now }
+            if (dismissedUpdates.isNotEmpty()) {
+                _dismissedRecentsAtMs.value = _dismissedRecentsAtMs.value + dismissedUpdates
+            }
+            for (app in currentApps) {
+                if (app.lastLaunchedAt > 0L && app.id !in pinned && app.packageName != activeMediaPkg) {
+                    appRepository.dismissRecentApp(app.id, alsoUnpin = false)
+                }
+            }
+        }
     }
 
     /**
@@ -807,6 +836,7 @@ class LauncherViewModel @Inject constructor(
         when (FlowAccessibilityService.openRecentsResult()) {
             SystemActionResult.SUCCESS -> {
                 _showSystemRecentsGuide.value = false
+                openedSystemRecents = true
             }
             SystemActionResult.SERVICE_NOT_CONNECTED -> {
                 _showSystemRecentsGuide.value = true
