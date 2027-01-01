@@ -266,6 +266,10 @@ data class LauncherSettings(
     val recentsPolicyMigratedV2: Boolean = false,
     val returnToPreviousScreenAfterApp: Boolean = false,
 
+    // In-App Self-Update (GitHub Releases)
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckAtMs: Long = 0L,
+
     // Language & Onboarding
     val language: AppLanguageOption = AppLanguageOption.SYSTEM,
     val onboardingCompleted: Boolean = false

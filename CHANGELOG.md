@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.3] - 2027-01-01
+
+### Added — In-App Version Check & Auto-Update (GitHub Releases)
+- **Built-in Updater (`AppUpdateRepository`)**: Added **"Kiểm tra & Cập nhật tự động"** directly in *Settings → App Updates*, plus optional quiet 24-hour auto-check (`autoCheckUpdates = true`).
+- **SHA-256 & Signing Verification**: Streams official signed APK releases directly from `github.com/Annguyen011/flow-launcher/releases/latest` with live download progress (`%` & MB), verifies the downloaded file against `SHA256SUMS.txt`, checks signing certificate compatibility against the installed app, and launches Android's native installer via `FileProvider` (auto-resuming after one-time `Install Unknown Apps` approval).
+
+---
+
 ## [1.2.2] - 2027-01-01
 
 ### Fixed — Root-Cause UX Fix for Closing Real Android Tasks

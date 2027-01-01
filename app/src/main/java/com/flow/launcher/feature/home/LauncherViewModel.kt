@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.flow.launcher.BuildConfig
 import com.flow.launcher.core.common.VietnameseTextUtils
 import com.flow.launcher.core.database.SearchHistoryDao
 import com.flow.launcher.core.database.SearchHistoryEntity
@@ -41,6 +42,9 @@ import com.flow.launcher.data.settings.BackupPreview
 import com.flow.launcher.data.settings.BackupRestoreManager
 import com.flow.launcher.data.settings.RestoreMode
 import com.flow.launcher.data.settings.RestoreResult
+import com.flow.launcher.data.update.AppUpdateInfo
+import com.flow.launcher.data.update.AppUpdateRepository
+import com.flow.launcher.data.update.AppUpdateState
 import com.flow.launcher.data.wellbeing.SystemRecentSnapshot
 import com.flow.launcher.data.wellbeing.WellbeingRepository
 import com.flow.launcher.data.widgets.BuiltInWidgetsRepository
@@ -91,6 +95,8 @@ sealed interface LauncherEffect {
     data object ExpandStatusBar : LauncherEffect
     data class BindWidget(val appWidgetId: Int, val provider: AppWidgetProviderInfo) : LauncherEffect
     data class ConfigureWidget(val appWidgetId: Int, val provider: AppWidgetProviderInfo) : LauncherEffect
+    data class InstallUpdateApk(val filePath: String) : LauncherEffect
+    data object OpenUnknownSourcesSettings : LauncherEffect
 }
 
 @Immutable
@@ -138,6 +144,7 @@ class LauncherViewModel @Inject constructor(
     val widgetHostManager: WidgetHostManager,
     private val builtInWidgetsRepository: BuiltInWidgetsRepository,
     private val wellbeingRepository: WellbeingRepository,
+    val appUpdateRepository: AppUpdateRepository,
     private val backupRestoreManager: BackupRestoreManager,
     private val searchHistoryDao: SearchHistoryDao,
     private val searchAppsUseCase: SearchAppsUseCase,
@@ -167,6 +174,9 @@ class LauncherViewModel @Inject constructor(
     private val _systemRecentSnapshot = MutableStateFlow(SystemRecentSnapshot())
     private val _dismissedRecentsAtMs = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val _showSystemRecentsGuide = MutableStateFlow(false)
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+    private var updateJob: Job? = null
     private var citySearchJob: Job? = null
     private var resumeRefreshJob: Job? = null
     private var recentsSyncJob: Job? = null
@@ -429,6 +439,12 @@ class LauncherViewModel @Inject constructor(
                     )
                 }
             }
+            // Quietly auto-check GitHub Releases at most once every 24 hours if enabled
+            val now = System.currentTimeMillis()
+            if (current.autoCheckUpdates && (now - current.lastUpdateCheckAtMs) >= 24L * 60L * 60L * 1000L) {
+                delay(3_500L)
+                checkForAppUpdate(silent = true)
+            }
         }
         refreshEnvironmentState()
     }
@@ -486,6 +502,18 @@ class LauncherViewModel @Inject constructor(
             awaitingActivityResult = false
             refreshEnvironmentState(force = true)
             syncRecentsWithSystem(notifyToast = false)
+            // If user just returned from granting "Install Unknown Apps" permission, continue APK installation immediately!
+            val pendingUpdate = _updateState.value
+            if (pendingUpdate is AppUpdateState.NeedsInstallPermission &&
+                appUpdateRepository.canRequestPackageInstalls()
+            ) {
+                _updateState.value = AppUpdateState.ReadyToInstall(
+                    info = pendingUpdate.info,
+                    apkFilePath = pendingUpdate.apkFilePath,
+                    signatureMatchesCurrent = true
+                )
+                _effects.tryEmit(LauncherEffect.InstallUpdateApk(pendingUpdate.apkFilePath))
+            }
             return
         }
         if (externalAppLaunched) {
@@ -1183,6 +1211,79 @@ class LauncherViewModel @Inject constructor(
             updateSettings { it.copy(userAvatarPath = "", userAvatarUpdatedAt = 0L) }
             _effects.tryEmit(LauncherEffect.Toast("Đã đặt lại ảnh đại diện"))
         }
+    }
+
+    /**
+     * Checks GitHub Releases for a newer signed Flow Launcher APK.
+     * When silent=true (auto-check), only surfaces UI if a genuinely newer version is found.
+     */
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_updateState.value is AppUpdateState.Checking || _updateState.value is AppUpdateState.Downloading) return
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            if (!silent) {
+                _updateState.value = AppUpdateState.Checking
+            }
+            val result = appUpdateRepository.checkForUpdate(BuildConfig.VERSION_NAME)
+            settingsRepository.update { it.copy(lastUpdateCheckAtMs = System.currentTimeMillis()) }
+            when (result) {
+                is AppUpdateState.UpdateAvailable -> {
+                    _updateState.value = result
+                }
+                is AppUpdateState.UpToDate -> {
+                    if (!silent) {
+                        _updateState.value = result
+                        _effects.tryEmit(
+                            LauncherEffect.Toast("Bạn đang dùng phiên bản mới nhất (v${BuildConfig.VERSION_NAME})")
+                        )
+                    }
+                }
+                is AppUpdateState.Error -> {
+                    if (!silent) {
+                        _updateState.value = result
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /**
+     * Downloads the signed release APK, verifies its SHA-256 checksum & signing compatibility,
+     * and launches Android's system package installer directly.
+     */
+    fun downloadAndInstallUpdate(info: AppUpdateInfo) {
+        if (_updateState.value is AppUpdateState.Downloading) return
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            _updateState.value = AppUpdateState.Downloading(info, 0, 0L, info.assetSizeBytes)
+            val result = appUpdateRepository.downloadAndVerifyUpdate(info) { pct, dl, total ->
+                _updateState.value = AppUpdateState.Downloading(info, pct, dl, total)
+            }
+            _updateState.value = result
+            if (result is AppUpdateState.ReadyToInstall && result.signatureMatchesCurrent) {
+                installDownloadedApk(result.info, result.apkFilePath)
+            }
+        }
+    }
+
+    fun installDownloadedApk(info: AppUpdateInfo, apkFilePath: String) {
+        if (!appUpdateRepository.canRequestPackageInstalls()) {
+            _updateState.value = AppUpdateState.NeedsInstallPermission(info, apkFilePath)
+            markAwaitingActivityResult(true)
+            _effects.tryEmit(LauncherEffect.OpenUnknownSourcesSettings)
+        } else {
+            markAwaitingActivityResult(true)
+            _effects.tryEmit(LauncherEffect.InstallUpdateApk(apkFilePath))
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        val current = _updateState.value
+        if (current is AppUpdateState.Downloading) {
+            updateJob?.cancel()
+        }
+        _updateState.value = AppUpdateState.Idle
     }
 }
 

@@ -16,14 +16,24 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.dp
+import com.flow.launcher.data.update.AppUpdateState
+import java.io.File
+import java.util.Locale
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -494,6 +504,160 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
 
+                // In-App Auto-Update Dialog (GitHub Releases with SHA-256 & signature verification)
+                val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+                val isViUpdate = resources.configuration.locales[0]?.language == "vi"
+                when (val u = updateState) {
+                    is AppUpdateState.UpdateAvailable -> {
+                        val sizeMb = String.format(Locale.US, "%.1f MB", u.info.assetSizeBytes / (1024f * 1024f))
+                        AlertDialog(
+                            onDismissRequest = viewModel::dismissUpdateDialog,
+                            title = {
+                                Text(
+                                    if (isViUpdate) "Có bản cập nhật mới v${u.info.versionName}"
+                                    else "Update Available: v${u.info.versionName}"
+                                )
+                            },
+                            text = {
+                                Column {
+                                    Text(
+                                        text = if (isViUpdate) {
+                                            "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME} → v${u.info.versionName} ($sizeMb)\n" +
+                                                "Tự động tải, kiểm tra mã băm SHA-256 và cài đặt trực tiếp."
+                                        } else {
+                                            "Current: v${BuildConfig.VERSION_NAME} → v${u.info.versionName} ($sizeMb)\n" +
+                                                "Downloads, verifies SHA-256 checksum, and launches installer."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    if (u.info.releaseNotes.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = u.info.releaseNotes.take(420),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.downloadAndInstallUpdate(u.info) }) {
+                                    Text(if (isViUpdate) "Tải & Cập nhật ngay" else "Download & Update")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = viewModel::dismissUpdateDialog) {
+                                    Text(if (isViUpdate) "Để sau" else "Later")
+                                }
+                            }
+                        )
+                    }
+
+                    is AppUpdateState.Downloading -> {
+                        val dlMb = String.format(Locale.US, "%.1f", u.downloadedBytes / (1024f * 1024f))
+                        val totalMb = if (u.totalBytes > 0L) String.format(Locale.US, "%.1f", u.totalBytes / (1024f * 1024f)) else "?"
+                        AlertDialog(
+                            onDismissRequest = {},
+                            title = { Text(if (isViUpdate) "Đang tải v${u.info.versionName}..." else "Downloading v${u.info.versionName}...") },
+                            text = {
+                                Column {
+                                    LinearProgressIndicator(
+                                        progress = { (u.progressPercent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "${u.progressPercent}% ($dlMb / $totalMb MB)",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = {
+                                TextButton(onClick = viewModel::dismissUpdateDialog) {
+                                    Text(if (isViUpdate) "Hủy" else "Cancel")
+                                }
+                            }
+                        )
+                    }
+
+                    is AppUpdateState.ReadyToInstall -> {
+                        AlertDialog(
+                            onDismissRequest = viewModel::dismissUpdateDialog,
+                            title = {
+                                Text(
+                                    if (isViUpdate) "Đã tải xong v${u.info.versionName}"
+                                    else "Ready to Install v${u.info.versionName}"
+                                )
+                            },
+                            text = {
+                                Text(
+                                    if (u.signatureMatchesCurrent) {
+                                        if (isViUpdate) "Đã xác minh mã băm SHA-256 & chữ ký khớp 100%. Nhấn Cài đặt để cập nhật đè không mất dữ liệu."
+                                        else "SHA-256 and signing certificate verified. Tap Install to upgrade in-place."
+                                    } else {
+                                        if (isViUpdate) "Cảnh báo: Bản hiện tại trên máy dùng chữ ký cũ khác với bản mới. Hãy xuất sao lưu JSON và gỡ bản cũ trước khi cài."
+                                        else "Warning: Existing app uses a different signing certificate. Export backup JSON and uninstall old version first."
+                                    }
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.installDownloadedApk(u.info, u.apkFilePath) }) {
+                                    Text(if (isViUpdate) "Cài đặt ngay" else "Install Now")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = viewModel::dismissUpdateDialog) {
+                                    Text(if (isViUpdate) "Đóng" else "Close")
+                                }
+                            }
+                        )
+                    }
+
+                    is AppUpdateState.NeedsInstallPermission -> {
+                        AlertDialog(
+                            onDismissRequest = viewModel::dismissUpdateDialog,
+                            title = { Text(if (isViUpdate) "Cần quyền cài bản cập nhật" else "Allow App Updates") },
+                            text = {
+                                Text(
+                                    if (isViUpdate) "Hãy bật 'Cho phép từ nguồn này' cho Flow Launcher (1 lần duy nhất) để tự động cài đặt bản cập nhật."
+                                    else "Enable 'Allow from this source' for Flow Launcher once to install updates directly."
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.installDownloadedApk(u.info, u.apkFilePath) }) {
+                                    Text(if (isViUpdate) "Mở Cài đặt quyền" else "Open Permission Settings")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = viewModel::dismissUpdateDialog) {
+                                    Text(if (isViUpdate) "Đóng" else "Close")
+                                }
+                            }
+                        )
+                    }
+
+                    is AppUpdateState.Error -> {
+                        AlertDialog(
+                            onDismissRequest = viewModel::dismissUpdateDialog,
+                            title = { Text(if (isViUpdate) "Cập nhật không thành công" else "Update Failed") },
+                            text = { Text(u.message) },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.checkForAppUpdate(silent = false) }) {
+                                    Text(if (isViUpdate) "Thử lại" else "Retry")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = viewModel::dismissUpdateDialog) {
+                                    Text(if (isViUpdate) "Đóng" else "Close")
+                                }
+                            }
+                        )
+                    }
+
+                    else -> Unit
+                }
+
                 // Guided 1-tap setup dialog when opening REAL Android System Recents without Accessibility enabled yet
                 if (state.showSystemRecentsGuide) {
                     val isVi = resources.configuration.locales[0]?.language == "vi"
@@ -656,6 +820,23 @@ class MainActivity : AppCompatActivity() {
                 }
                 runCatching { configureWidgetLauncher.launch(intent) }
                     .onFailure { viewModel.onWidgetAddCancelled(effect.appWidgetId) }
+            }
+            is LauncherEffect.InstallUpdateApk -> {
+                runCatching {
+                    val file = File(effect.filePath)
+                    if (file.exists()) {
+                        startActivity(viewModel.appUpdateRepository.createInstallApkIntent(file))
+                    } else {
+                        Toast.makeText(this, "Không tìm thấy file APK vừa tải", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure { err ->
+                    Toast.makeText(this, "Không thể mở trình cài đặt: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            LauncherEffect.OpenUnknownSourcesSettings -> {
+                runCatching {
+                    startActivity(viewModel.appUpdateRepository.createUnknownSourcesSettingsIntent())
+                }
             }
         }
     }

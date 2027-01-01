@@ -14,6 +14,7 @@ import com.flow.launcher.core.preferences.GestureAction
 import com.flow.launcher.core.preferences.LauncherSettings
 import com.flow.launcher.core.preferences.SmartIconStyle
 import com.flow.launcher.data.notifications.NotificationBridge
+import com.flow.launcher.data.update.AppUpdateRepository
 import com.flow.launcher.feature.settings.StealthVaultCrypto
 import com.flow.launcher.feature.settings.ThemeStudioCodec
 import com.flow.launcher.data.apps.AppRepository
@@ -222,5 +223,24 @@ class V110StabilityAndFeatureTests {
         assertTrue("com.secret.app" in NotificationBridge.hiddenPackages)
         assertFalse(NotificationBridge.autoDismissHiddenSystemNotifications)
         NotificationBridge.setHiddenConfig(emptySet(), autoDismissSystem = false)
+    }
+
+    @Test
+    fun v123_inAppUpdaterSemverAndChecksumParsing() {
+        assertTrue(AppUpdateRepository.isNewerVersion("v1.2.3", "1.2.2"))
+        assertTrue(AppUpdateRepository.isNewerVersion("1.10.0", "1.2.9"))
+        assertTrue(AppUpdateRepository.isNewerVersion("2.0.0", "1.9.9"))
+        assertFalse(AppUpdateRepository.isNewerVersion("v1.2.3", "1.2.3"))
+        assertFalse(AppUpdateRepository.isNewerVersion("v1.2.1", "1.2.3"))
+
+        val sampleSums = """
+            da2da66779801123476419f9aa879fc9124498149240564c67e0bc4718cdd2c3  FlowLauncher-v1.2.2-release-signed.apk
+            6e254ea552ce58354f1128790ebc4561434eca18a257ccf0bcf21a03ee5ee65d  FlowLauncher-v1.2.2-release.aab
+        """.trimIndent()
+        assertEquals(
+            "da2da66779801123476419f9aa879fc9124498149240564c67e0bc4718cdd2c3",
+            AppUpdateRepository.extractSha256ForFile(sampleSums, "FlowLauncher-v1.2.2-release-signed.apk")
+        )
+        assertNull(AppUpdateRepository.extractSha256ForFile(sampleSums, "missing.apk"))
     }
 }

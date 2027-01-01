@@ -78,6 +78,7 @@ import androidx.compose.material.icons.outlined.SwipeDown
 import androidx.compose.material.icons.outlined.SwipeLeft
 import androidx.compose.material.icons.outlined.SwipeRight
 import androidx.compose.material.icons.outlined.SwipeUp
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TouchApp
@@ -119,6 +120,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.flow.launcher.BuildConfig
+import com.flow.launcher.data.update.AppUpdateState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flow.launcher.R
 import com.flow.launcher.core.designsystem.CURATED_THEMES
 import com.flow.launcher.core.designsystem.FlowSpacing
@@ -1116,6 +1119,35 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = FlowSpacing.lg, vertical = 10.dp)
                             )
+                        }
+                    }
+
+                    item {
+                        val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+                        val updateStatusLabel = when (val u = updateState) {
+                            is AppUpdateState.Checking -> t("Đang kiểm tra...", "Checking...")
+                            is AppUpdateState.UpdateAvailable -> t("Có bản mới v${u.info.versionName}!", "v${u.info.versionName} available!")
+                            is AppUpdateState.Downloading -> "${u.progressPercent}%"
+                            is AppUpdateState.UpToDate -> t("Mới nhất (v${BuildConfig.VERSION_NAME})", "Up to date (v${BuildConfig.VERSION_NAME})")
+                            else -> "v${BuildConfig.VERSION_NAME}"
+                        }
+                        SectionLabel(t("CẬP NHẬT PHIÊN BẢN", "APP UPDATES"))
+                        SettingsCardGroup {
+                            ActionRow(
+                                icon = Icons.Outlined.SystemUpdate,
+                                title = t("Kiểm tra & Cập nhật tự động", "Check & Auto-Update"),
+                                value = updateStatusLabel
+                            ) {
+                                viewModel.checkForAppUpdate(silent = false)
+                            }
+                            HairlineDivider()
+                            ToggleRow(
+                                icon = Icons.Outlined.Bolt,
+                                label = t("Tự động kiểm tra bản mới (24h)", "Auto-check for updates (24h)"),
+                                checked = s.autoCheckUpdates
+                            ) { checked ->
+                                viewModel.updateSettings { it.copy(autoCheckUpdates = checked) }
+                            }
                         }
                     }
 
