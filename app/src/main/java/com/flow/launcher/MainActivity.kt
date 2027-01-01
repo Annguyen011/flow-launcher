@@ -15,6 +15,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +27,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.graphicsLayer
+import com.flow.launcher.core.designsystem.ThemeWallpaperArtwork
 import java.io.File
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -205,178 +210,206 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
 
+                val isHome = state.destination == LauncherDestination.HOME
+                val animMs = if (state.settings.reduceMotion) 0 else (150f / state.settings.animationSpeed.coerceIn(0.5f, 2f)).toInt().coerceIn(70, 220)
+                val homeAlpha by animateFloatAsState(
+                    targetValue = if (isHome) 1f else 0f,
+                    animationSpec = tween(durationMillis = animMs, easing = FastOutSlowInEasing),
+                    label = "home_alpha"
+                )
+                val homeScale by animateFloatAsState(
+                    targetValue = if (isHome) 1f else 0.965f,
+                    animationSpec = tween(durationMillis = animMs, easing = FastOutSlowInEasing),
+                    label = "home_scale"
+                )
+
                 Box(modifier = Modifier.fillMaxSize()) {
-                    when (state.destination) {
-                        LauncherDestination.ONBOARDING -> {
-                            OnboardingScreen(
-                                state = state,
-                                onSelectLanguage = viewModel::setLanguage,
-                                onSelectTheme = { preset ->
-                                    viewModel.updateSettings { it.copy(themePreset = preset) }
-                                },
-                                onToggleFavorite = viewModel::toggleFavorite,
-                                onSelectHandedness = { h ->
-                                    viewModel.updateSettings { it.copy(handedness = h) }
-                                },
-                                onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
-                                onOpenNotificationAccess = viewModel::openNotificationAccess,
-                                onRequestCalendarPermission = viewModel::requestCalendarPermission,
-                                onOpenUsageAccess = viewModel::openUsageAccess,
-                                onComplete = viewModel::completeOnboarding
-                            )
-                        }
+                    // Single hoisted Wallpaper layer at root (zero GPU overdraw, zero flash between screens!)
+                    if (effectiveSettings.useThemeWallpaper && !effectiveSettings.useCustomTheme) {
+                        ThemeWallpaperArtwork(
+                            preset = effectiveSettings.themePreset,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
-                        LauncherDestination.HOME -> {
-                            HomeScreen(
-                                state = state,
-                                iconCache = viewModel.iconCache,
-                                widgetHostManager = viewModel.widgetHostManager,
-                                onAppClick = { viewModel.launchApp(it) },
-                                onAppLongClick = viewModel::openAppMenu,
-                                onFolderClick = { viewModel.openFolder(it.id) },
-                                onOpenAppListAtLetter = { letter ->
-                                    appListInitialLetter = letter
-                                    viewModel.navigateTo(LauncherDestination.APP_LIST)
-                                },
-                                onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
-                                onOpenQuickPanel = { viewModel.toggleQuickPanel(true) },
-                                onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
-                                onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
-                                onRemoveWidget = viewModel::removeWidget,
-                                onMediaPlayPause = viewModel::mediaPlayPause,
-                                onMediaNext = viewModel::mediaNext,
-                                onMediaPrev = viewModel::mediaPrevious,
-                                onGestureSwipeUp = { viewModel.executeGesture(state.settings.swipeUpAction) },
-                                onGestureSwipeDown = { viewModel.executeGesture(state.settings.swipeDownAction) },
-                                onGestureSwipeLeft = { viewModel.executeGesture(state.settings.swipeLeftAction) },
-                                onGestureSwipeRight = { viewModel.executeGesture(state.settings.swipeRightAction) },
-                                onGestureDoubleTap = { viewModel.executeGesture(state.settings.doubleTapAction) },
-                                onGestureLongPress = { viewModel.executeGesture(state.settings.longPressHomeAction) },
-                                onToggleFocusMode = {
-                                    viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
-                                },
-                                onCycleFocusProfile = viewModel::cycleFocusProfile,
-                                onOpenRecents = viewModel::openRecentsPreferred,
-                                onOpenFlowHistory = viewModel::openFlowRecentsHistory,
-                                onOpenNotificationCenter = { showNotificationCenter = true },
-                                onDismissNotification = viewModel::dismissNotification,
-                                onReorderHomeCards = { newOrder ->
-                                    viewModel.updateSettings { it.copy(homeCardOrder = newOrder) }
-                                },
-                                onReorderFavorites = viewModel::reorderFavorites,
-                                onPickAvatar = {
-                                    viewModel.markAwaitingActivityResult(true)
-                                    pickAvatarLauncher.launch("image/*")
-                                },
-                                onClearAvatar = { viewModel.clearUserAvatar(this@MainActivity) },
-                                onSelectThemePreset = { preset ->
-                                    viewModel.updateSettings {
-                                        it.copy(
-                                            themePreset = preset,
-                                            useCustomTheme = false,
-                                            useThemeWallpaper = true
-                                        )
-                                    }
-                                },
-                                onWeatherClick = viewModel::refreshWeatherNow
-                            )
-                        }
-
-                        LauncherDestination.APP_LIST -> {
-                            AppListScreen(
-                                state = state,
-                                initialLetter = appListInitialLetter,
-                                iconCache = viewModel.iconCache,
-                                scrollBridge = scrollBridge,
-                                onAppClick = { viewModel.launchApp(it) },
-                                onAppLongClick = viewModel::openAppMenu,
-                                onCycleLayoutMode = {
-                                    val modes = AppViewLayoutOption.entries
-                                    val next = modes[(modes.indexOf(state.settings.appViewLayout) + 1) % modes.size]
-                                    viewModel.updateSettings { it.copy(appViewLayout = next) }
-                                },
-                                onToggleSortOrder = {
-                                    val next = if (state.settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
-                                        AppSortOrder.FREQUENCY
-                                    } else AppSortOrder.ALPHABETICAL
-                                    viewModel.updateSettings { it.copy(appSortOrder = next) }
-                                },
-                                onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
-                                onBack = {
-                                    appListInitialLetter = null
-                                    viewModel.returnHome()
+                    if (state.destination == LauncherDestination.ONBOARDING) {
+                        OnboardingScreen(
+                            state = state,
+                            onSelectLanguage = viewModel::setLanguage,
+                            onSelectTheme = { preset ->
+                                viewModel.updateSettings { it.copy(themePreset = preset) }
+                            },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onSelectHandedness = { h ->
+                                viewModel.updateSettings { it.copy(handedness = h) }
+                            },
+                            onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
+                            onOpenNotificationAccess = viewModel::openNotificationAccess,
+                            onRequestCalendarPermission = viewModel::requestCalendarPermission,
+                            onOpenUsageAccess = viewModel::openUsageAccess,
+                            onComplete = viewModel::completeOnboarding
+                        )
+                    } else {
+                        // Keep HomeScreen warm & mounted permanently -> 0ms instant return to Home, zero receiver/avatar reload!
+                        HomeScreen(
+                            state = state,
+                            iconCache = viewModel.iconCache,
+                            widgetHostManager = viewModel.widgetHostManager,
+                            onAppClick = { viewModel.launchApp(it) },
+                            onAppLongClick = viewModel::openAppMenu,
+                            onFolderClick = { viewModel.openFolder(it.id) },
+                            onOpenAppListAtLetter = { letter ->
+                                appListInitialLetter = letter
+                                viewModel.navigateTo(LauncherDestination.APP_LIST)
+                            },
+                            onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                            onOpenQuickPanel = { viewModel.toggleQuickPanel(true) },
+                            onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
+                            onRequestDefaultLauncher = viewModel::requestDefaultLauncher,
+                            onRemoveWidget = viewModel::removeWidget,
+                            onMediaPlayPause = viewModel::mediaPlayPause,
+                            onMediaNext = viewModel::mediaNext,
+                            onMediaPrev = viewModel::mediaPrevious,
+                            onGestureSwipeUp = { viewModel.executeGesture(state.settings.swipeUpAction) },
+                            onGestureSwipeDown = { viewModel.executeGesture(state.settings.swipeDownAction) },
+                            onGestureSwipeLeft = { viewModel.executeGesture(state.settings.swipeLeftAction) },
+                            onGestureSwipeRight = { viewModel.executeGesture(state.settings.swipeRightAction) },
+                            onGestureDoubleTap = { viewModel.executeGesture(state.settings.doubleTapAction) },
+                            onGestureLongPress = { viewModel.executeGesture(state.settings.longPressHomeAction) },
+                            onToggleFocusMode = {
+                                viewModel.updateSettings { it.copy(focusModeEnabled = !it.focusModeEnabled) }
+                            },
+                            onCycleFocusProfile = viewModel::cycleFocusProfile,
+                            onOpenRecents = viewModel::openRecentsPreferred,
+                            onOpenFlowHistory = viewModel::openFlowRecentsHistory,
+                            onOpenNotificationCenter = { showNotificationCenter = true },
+                            onDismissNotification = viewModel::dismissNotification,
+                            onReorderHomeCards = { newOrder ->
+                                viewModel.updateSettings { it.copy(homeCardOrder = newOrder) }
+                            },
+                            onReorderFavorites = viewModel::reorderFavorites,
+                            onPickAvatar = {
+                                viewModel.markAwaitingActivityResult(true)
+                                pickAvatarLauncher.launch("image/*")
+                            },
+                            onClearAvatar = { viewModel.clearUserAvatar(this@MainActivity) },
+                            onSelectThemePreset = { preset ->
+                                viewModel.updateSettings {
+                                    it.copy(
+                                        themePreset = preset,
+                                        useCustomTheme = false,
+                                        useThemeWallpaper = true
+                                    )
                                 }
-                            )
-                        }
+                            },
+                            onWeatherClick = viewModel::refreshWeatherNow,
+                            isActive = isHome,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = homeAlpha
+                                scaleX = homeScale
+                                scaleY = homeScale
+                            }
+                        )
 
-                        LauncherDestination.SEARCH -> {
-                            SearchScreen(
-                                state = state,
-                                iconCache = viewModel.iconCache,
-                                onQueryChange = viewModel::updateSearchQuery,
-                                onAppClick = { viewModel.launchApp(it, fromSearch = true) },
-                                onAppLongClick = viewModel::openAppMenu,
-                                onShortcutClick = viewModel::launchShortcut,
-                                onLoadShortcuts = viewModel::searchAppShortcuts,
-                                onRequestContactsPermission = {
-                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                },
-                                onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
-                                onClearHistory = viewModel::clearSearchHistory,
-                                onBack = viewModel::returnHome
-                            )
-                        }
+                        when (state.destination) {
+                            LauncherDestination.APP_LIST -> {
+                                AppListScreen(
+                                    state = state,
+                                    initialLetter = appListInitialLetter,
+                                    iconCache = viewModel.iconCache,
+                                    scrollBridge = scrollBridge,
+                                    onAppClick = { viewModel.launchApp(it) },
+                                    onAppLongClick = viewModel::openAppMenu,
+                                    onCycleLayoutMode = {
+                                        val modes = AppViewLayoutOption.entries
+                                        val next = modes[(modes.indexOf(state.settings.appViewLayout) + 1) % modes.size]
+                                        viewModel.updateSettings { it.copy(appViewLayout = next) }
+                                    },
+                                    onToggleSortOrder = {
+                                        val next = if (state.settings.appSortOrder == AppSortOrder.ALPHABETICAL) {
+                                            AppSortOrder.FREQUENCY
+                                        } else AppSortOrder.ALPHABETICAL
+                                        viewModel.updateSettings { it.copy(appSortOrder = next) }
+                                    },
+                                    onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                                    onBack = {
+                                        appListInitialLetter = null
+                                        viewModel.returnHome()
+                                    }
+                                )
+                            }
 
-                        LauncherDestination.RECENTS -> {
-                            RecentsDeckScreen(
-                                state = state,
-                                iconCache = viewModel.iconCache,
-                                onOpenApp = { viewModel.launchApp(it) },
-                                onDismissRecent = { app -> viewModel.dismissRecentApp(app, alsoUnpin = true) },
-                                onTogglePinRecent = viewModel::togglePinRecent,
-                                onOpenAppInfo = viewModel::openAppInfo,
-                                onClearAll = { includePinned -> viewModel.clearAllRecents(includePinned) },
-                                onOpenSystemRecents = viewModel::openSystemRecents,
-                                onRefreshSync = { viewModel.syncRecentsWithSystem(notifyToast = true) },
-                                onOpenUsageAccess = {
-                                    viewModel.markAwaitingActivityResult(true)
-                                    viewModel.openUsageAccess()
-                                },
-                                onTogglePreferSystemRecents = { enabled ->
-                                    viewModel.updateSettings { it.copy(preferSystemRecents = enabled) }
-                                },
-                                onToggleAutoClearAfterSystemRecents = { enabled ->
-                                    viewModel.updateSettings { it.copy(clearRecentsOnSystemOverviewReturn = enabled) }
-                                },
-                                onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
-                                onBack = viewModel::returnHome
-                            )
-                        }
+                            LauncherDestination.SEARCH -> {
+                                SearchScreen(
+                                    state = state,
+                                    iconCache = viewModel.iconCache,
+                                    onQueryChange = viewModel::updateSearchQuery,
+                                    onAppClick = { viewModel.launchApp(it, fromSearch = true) },
+                                    onAppLongClick = viewModel::openAppMenu,
+                                    onShortcutClick = viewModel::launchShortcut,
+                                    onLoadShortcuts = viewModel::searchAppShortcuts,
+                                    onRequestContactsPermission = {
+                                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                    },
+                                    onOpenSettings = { viewModel.navigateTo(LauncherDestination.SETTINGS) },
+                                    onClearHistory = viewModel::clearSearchHistory,
+                                    onBack = viewModel::returnHome
+                                )
+                            }
 
-                        LauncherDestination.SETTINGS -> {
-                            SettingsScreen(
-                                state = state,
-                                viewModel = viewModel,
-                                onExportBackup = {
-                                    viewModel.markAwaitingActivityResult(true)
-                                    exportBackupLauncher.launch("flow-launcher-backup.json")
-                                },
-                                onImportBackup = {
-                                    viewModel.markAwaitingActivityResult(true)
-                                    importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                                },
-                                onExportThemeFile = { cfg ->
-                                    pendingThemeExportConfig = cfg
-                                    viewModel.markAwaitingActivityResult(true)
-                                    val safeName = cfg.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "custom" }
-                                    exportThemeLauncher.launch("flow-theme-$safeName.json")
-                                },
-                                onImportThemeFile = {
-                                    viewModel.markAwaitingActivityResult(true)
-                                    importThemeLauncher.launch(arrayOf("application/json", "*/*"))
-                                },
-                                onBack = viewModel::returnHome
-                            )
+                            LauncherDestination.RECENTS -> {
+                                RecentsDeckScreen(
+                                    state = state,
+                                    iconCache = viewModel.iconCache,
+                                    onOpenApp = { viewModel.launchApp(it) },
+                                    onDismissRecent = { app -> viewModel.dismissRecentApp(app, alsoUnpin = true) },
+                                    onTogglePinRecent = viewModel::togglePinRecent,
+                                    onOpenAppInfo = viewModel::openAppInfo,
+                                    onClearAll = { includePinned -> viewModel.clearAllRecents(includePinned) },
+                                    onOpenSystemRecents = viewModel::openSystemRecents,
+                                    onRefreshSync = { viewModel.syncRecentsWithSystem(notifyToast = true) },
+                                    onOpenUsageAccess = {
+                                        viewModel.markAwaitingActivityResult(true)
+                                        viewModel.openUsageAccess()
+                                    },
+                                    onTogglePreferSystemRecents = { enabled ->
+                                        viewModel.updateSettings { it.copy(preferSystemRecents = enabled) }
+                                    },
+                                    onToggleAutoClearAfterSystemRecents = { enabled ->
+                                        viewModel.updateSettings { it.copy(clearRecentsOnSystemOverviewReturn = enabled) }
+                                    },
+                                    onOpenSearch = { viewModel.navigateTo(LauncherDestination.SEARCH) },
+                                    onBack = viewModel::returnHome
+                                )
+                            }
+
+                            LauncherDestination.SETTINGS -> {
+                                SettingsScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onExportBackup = {
+                                        viewModel.markAwaitingActivityResult(true)
+                                        exportBackupLauncher.launch("flow-launcher-backup.json")
+                                    },
+                                    onImportBackup = {
+                                        viewModel.markAwaitingActivityResult(true)
+                                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                    },
+                                    onExportThemeFile = { cfg ->
+                                        pendingThemeExportConfig = cfg
+                                        viewModel.markAwaitingActivityResult(true)
+                                        val safeName = cfg.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "custom" }
+                                        exportThemeLauncher.launch("flow-theme-$safeName.json")
+                                    },
+                                    onImportThemeFile = {
+                                        viewModel.markAwaitingActivityResult(true)
+                                        importThemeLauncher.launch(arrayOf("application/json", "*/*"))
+                                    },
+                                    onBack = viewModel::returnHome
+                                )
+                            }
+
+                            else -> Unit
                         }
                     }
 

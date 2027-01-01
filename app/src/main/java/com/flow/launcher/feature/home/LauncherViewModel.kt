@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -411,7 +412,7 @@ class LauncherViewModel @Inject constructor(
             pendingDistractingApp = smart.pendingDistracting,
             pendingBackupPreview = smart.pendingBackup
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUiState())
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUiState())
 
     init {
         viewModelScope.launch {
@@ -578,15 +579,16 @@ class LauncherViewModel @Inject constructor(
     fun syncRecentsWithSystem(notifyToast: Boolean = false, followUpForOemBuffer: Boolean = false) {
         recentsSyncJob?.cancel()
         recentsSyncJob = viewModelScope.launch {
-            runRecentsSyncPass(notifyToast = notifyToast)
-            if (followUpForOemBuffer) {
+            val snap = runRecentsSyncPass(notifyToast = notifyToast)
+            // Only schedule 650ms OEM buffer follow-up if Usage Access is actually enabled (avoids idle wakeups!)
+            if (followUpForOemBuffer && snap.hasUsageAccess) {
                 delay(650L)
                 runRecentsSyncPass(notifyToast = false)
             }
         }
     }
 
-    private suspend fun runRecentsSyncPass(notifyToast: Boolean) {
+    private suspend fun runRecentsSyncPass(notifyToast: Boolean): SystemRecentSnapshot {
         val currentApps = appRepository.allApps.value
         val pinned = uiState.value.pinnedRecentKeys
         val settings = settingsRepository.getCurrent()
@@ -640,6 +642,7 @@ class LauncherViewModel @Inject constructor(
             }
             _effects.tryEmit(LauncherEffect.Toast(msg))
         }
+        return snap
     }
 
     fun navigateTo(dest: LauncherDestination) {

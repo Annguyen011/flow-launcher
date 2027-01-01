@@ -99,7 +99,6 @@ import androidx.compose.ui.unit.sp
 import com.flow.launcher.R
 import com.flow.launcher.core.designsystem.FlowSpacing
 import com.flow.launcher.core.designsystem.LocalFlowColors
-import com.flow.launcher.core.designsystem.ThemeWallpaperArtwork
 import com.flow.launcher.core.platform.AppIconCache
 import com.flow.launcher.core.preferences.HandednessOption
 import com.flow.launcher.core.preferences.HomeAlignmentOption
@@ -149,6 +148,7 @@ fun HomeScreen(
     onClearAvatar: () -> Unit = {},
     onSelectThemePreset: (FlowThemePreset) -> Unit = {},
     onWeatherClick: () -> Unit = {},
+    isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val settings = state.settings
@@ -207,25 +207,20 @@ fun HomeScreen(
     Box(
         modifier = modifier.fillMaxSize()
     ) {
-        if (effectiveSettings.useThemeWallpaper && !effectiveSettings.useCustomTheme) {
-            ThemeWallpaperArtwork(
-                preset = effectiveSettings.themePreset,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(scrimGradient)
-                .pointerInput(settings) {
-                    detectTapGestures(
-                        onDoubleTap = { onGestureDoubleTap() },
-                        onLongPress = { onGestureLongPress() }
-                    )
+                .pointerInput(settings, isActive) {
+                    if (isActive) {
+                        detectTapGestures(
+                            onDoubleTap = { onGestureDoubleTap() },
+                            onLongPress = { onGestureLongPress() }
+                        )
+                    }
                 }
-                .pointerInput(settings, isEditMode) {
-                    if (!isEditMode) {
+                .pointerInput(settings, isEditMode, isActive) {
+                    if (isActive && !isEditMode) {
                         detectDragGestures(
                             onDragStart = {
                                 dragDx = 0f

@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.flow.launcher.core.designsystem.FlowSpacing
-import com.flow.launcher.core.designsystem.ThemeWallpaperArtwork
 import com.flow.launcher.core.platform.AppIconCache
 import com.flow.launcher.domain.model.AppItem
 import com.flow.launcher.feature.home.LauncherUiState
@@ -91,15 +90,10 @@ fun RecentsDeckScreen(
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
-    val effectivePreset = s.effectiveForActiveProfile().themePreset
     val isVi = LocalConfiguration.current.locales[0]?.language == "vi"
     val recentApps = state.recentApps
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (s.useThemeWallpaper && !s.useCustomTheme) {
-            ThemeWallpaperArtwork(preset = effectivePreset, modifier = Modifier.fillMaxSize())
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
